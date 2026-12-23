@@ -39,6 +39,7 @@ Propostos por um agente no papel de corretor. São hipóteses, a confirmar com c
 
 ## Outros itens do produto
 
+- [ ] Redesenho das telas que faltam: cadastro, importar e primeira entrada (veja [docs/critica-ux.md](docs/critica-ux.md))
 - [ ] Decidir se empresa pode ser cadastrada sem CNPJ
 - [ ] Ligar a leitura de fotos e testar com páginas reais, escritas à mão (precisa de chave da Anthropic)
 - [ ] Aplicativo Android: primeiro o site instalável no celular; depois, se fizer falta, o app na Play Store
@@ -55,4 +56,5 @@ Propostos por um agente no papel de corretor. São hipóteses, a confirmar com c
 - [x] Ficha em painel lateral, que salva sozinha ao editar
 - [x] Logo nova: laço amarelo sobre azul-escuro
 - [x] Busca sem acento e com as palavras em qualquer ordem
+- [x] Agenda e listas redesenhadas para o celular e o computador, com filtros e "Ligar para quem?"
 - [x] Revisão do back-end e do front-end, com correções e testes
