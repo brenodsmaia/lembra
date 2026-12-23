@@ -1,4 +1,5 @@
 import { createTheme } from '@mui/material/styles';
+import type {} from '@mui/x-date-pickers/themeAugmentation';
 import { ptBR } from '@mui/material/locale';
 import { ptBR as ptBRDatas } from '@mui/x-date-pickers/locales';
 
@@ -20,6 +21,9 @@ export const tema = createTheme({
     MuiAppBar: { styleOverrides: { root: { backgroundColor: 'rgba(24, 45, 77, 0.88)', backdropFilter: 'blur(10px)', color: '#fff' } } },
     MuiButton: { defaultProps: { disableElevation: true }, styleOverrides: { root: { borderRadius: 999 } } },
     MuiPaper: { styleOverrides: { root: { backgroundImage: 'none' } } },
+    // Bordas e textos de ajuda com contraste para ler sob o sol.
+    MuiOutlinedInput: { styleOverrides: { notchedOutline: { borderColor: '#7b8794' }, input: { '&::placeholder': { color: '#526070', opacity: 1 } } } },
+    MuiPickersOutlinedInput: { styleOverrides: { notchedOutline: { borderColor: '#7b8794' } } },
     MuiCard: { defaultProps: { elevation: 0 }, styleOverrides: { root: { borderRadius: 20 } } },
     MuiDialog: { styleOverrides: { paper: { borderRadius: 24 }, paperFullScreen: { borderRadius: 0 } } },
   },

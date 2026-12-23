@@ -22,14 +22,14 @@ export function useAcoes() {
     return true;
   }
 
-  const mudarContato = (tipo: Tipo, id: number, nome: string, anterior: string, data: string) => executar(async () => {
+  const mudarContato = (tipo: Tipo, id: number, anterior: string, data: string) => executar(async () => {
     const c = await api.registrarContato(tipo, id, data);
-    avisar(`${nome}: próximo contato em ${dataBr(c.proximoContato)}.`,
+    avisar(`Próximo contato: ${dataBr(c.proximoContato)}`,
       () => executar(() => api.registrarContato(tipo, id, anterior)));
   });
-  const darParabens = (tipo: Tipo, id: number, nome: string) => executar(async () => {
+  const darParabens = (tipo: Tipo, id: number) => executar(async () => {
     await api.darParabens(tipo, id);
-    avisar(`Parabéns registrado para ${nome}.`, () => executar(() => api.desfazerParabens(tipo, id)));
+    avisar('Parabéns registrado.', () => executar(() => api.desfazerParabens(tipo, id)));
   });
   return { executar, recarregar, mudarContato, darParabens };
 }

@@ -1,4 +1,4 @@
-import type { Cadastro, Situacao, Tipo } from './api';
+import type { Cadastro, Fone, Situacao, Tipo } from './api';
 import { cnpj, dataCompleta, telefone } from './formatos';
 
 type Campo = { id: string; rotulo: string; formato?: (t: string) => string; obrigatorio?: boolean; dica?: string; ajuda?: string; telefone?: boolean; soNumeros?: boolean; opcoes?: string[] };
@@ -43,5 +43,8 @@ export const CADASTROS: Record<Tipo, {
 };
 export const SITUACOES: Record<Situacao, string> = { CLIENTE: 'Já é cliente', POTENCIAL: 'Cliente em potencial' };
 export const nomeDe = (tipo: Tipo, c: Cadastro) => String(tipo === 'pessoas' ? c.nome : c.nomeFantasia);
+export const telefonesDe = (tipo: Tipo, c: Cadastro): Fone[] => CADASTROS[tipo].campos.filter((f) => f.telefone && c[f.id]).map((f) => ({
+  rotulo: f.rotulo.replace(/^Telefone d[oe] /, '').replace(/^./, (l) => l.toUpperCase()), numero: String(c[f.id]),
+}));
 /** "Bradesco Saúde, Top Nacional"; vazio se nada foi informado. */
 export const planoDe = (c: Record<string, unknown>) => [c.operadora, c.plano].filter(Boolean).join(', ');

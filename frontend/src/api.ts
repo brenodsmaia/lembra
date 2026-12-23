@@ -14,6 +14,8 @@ export type Cadastro = {
   proximoContato: string;
   [campo: string]: string | number | null;
 };
+export type Filtro = 'TODOS' | 'ATRASADOS' | 'CLIENTES' | 'POTENCIAIS';
+export type Fone = { rotulo: string; numero: string };
 export type Tarefa = {
   data: string;
   tipo: 'ANIVERSARIO' | 'CONTATO';
@@ -21,6 +23,7 @@ export type Tarefa = {
   cadastroId: number;
   titulo: string;
   empresa: string | null;
+  responsavel: string | null;
   situacao: Situacao;
   dataPlano: string | null;
   ultimoContato: string;
@@ -28,7 +31,7 @@ export type Tarefa = {
   operadora: string | null;
   plano: string | null;
   idade: number | null;
-  telefones: { rotulo: string; numero: string }[];
+  telefones: Fone[];
 };
 export type Agenda = { hoje: string; semCadastros: boolean; tarefas: Tarefa[] };
 
@@ -94,8 +97,8 @@ export const api = {
   salvarPeriodos: (p: Periodos) => chamar<Periodos>('PUT', '/api/periodos', p),
   criarExemplos: () => chamar<void>('POST', '/api/exemplos'),
 
-  listar: (tipo: Tipo, busca: string, pagina: number) =>
-    chamar<{ itens: Cadastro[]; total: number }>('GET', `/api/${tipo}?${new URLSearchParams({ busca, pagina: String(pagina) })}`),
+  listar: (tipo: Tipo, busca: string, filtro: Filtro, pagina: number) =>
+    chamar<{ itens: Cadastro[]; total: number }>('GET', `/api/${tipo}?${new URLSearchParams({ busca, filtro, pagina: String(pagina) })}`),
   ver: (tipo: Tipo, id: number) => chamar<Cadastro>('GET', `/api/${tipo}/${id}`),
   salvar: (tipo: Tipo, id: number | null, dados: Record<string, unknown>) =>
     id ? chamar<Cadastro>('PUT', `/api/${tipo}/${id}`, dados) : chamar<Cadastro>('POST', `/api/${tipo}`, dados),
