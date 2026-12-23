@@ -1,0 +1,37 @@
+spring:
+  application.name: crm-corretor
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/crm}
+    username: ${DB_USUARIO:crm}
+    password: ${DB_SENHA:crm}
+    hikari.data-source-properties:
+      logServerErrorDetail: false # o detalhe do erro traz dados de clientes, que não devem ir para o log
+  jpa:
+    open-in-view: false
+    hibernate.ddl-auto: validate # quem cria e altera tabelas é o Flyway (db/migration)
+  session:
+    timeout: 7d
+    jdbc.initialize-schema: never
+  threads.virtual.enabled: true
+  servlet.multipart:
+    max-file-size: 10MB
+    max-request-size: 11MB
+
+server:
+  port: ${PORTA:8080}
+  servlet.session.cookie:
+    http-only: true
+    same-site: lax
+    max-age: 7d
+    secure: ${COOKIE_SEGURO:false} # em produção, com HTTPS, use true
+  compression.enabled: true
+  tomcat.max-swallow-size: 100MB # recebe o resto do arquivo recusado, para o navegador conseguir ler a mensagem
+
+management.endpoints.web.exposure.include: health
+
+# Leitura de fotos por IA (módulo importacao). Sem chave, a opção de foto fica desligada.
+crm.foto:
+  chave: ${ANTHROPIC_API_KEY:}
+  modelo: ${MODELO_IA:claude-opus-5-6}
+  url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com}
+  limite-por-dia: ${FOTOS_POR_DIA:40} # por corretor, para controlar o custo

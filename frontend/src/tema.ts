@@ -1,0 +1,27 @@
+import { createTheme } from '@mui/material/styles';
+import { ptBR } from '@mui/material/locale';
+import { ptBR as ptBRDatas } from '@mui/x-date-pickers/locales';
+
+/** Cores: info = pessoas, warning = empresas, secondary = aniversários. Sempre claro, mesmo com o aparelho em modo escuro. */
+export const tema = createTheme({
+  cssVariables: true,
+  palette: {
+    mode: 'light',
+    primary: { main: '#23518c' }, secondary: { main: '#7a2a91' }, info: { main: '#0b6478' }, warning: { main: '#8a4b08' }, error: { main: '#b3261e' },
+    background: { default: '#f6f7f9', paper: '#ffffff' }, text: { primary: '#1b2430', secondary: '#526070' },
+  },
+  shape: { borderRadius: 12 },
+  typography: {
+    fontFamily: '"Roboto Variable", Roboto, sans-serif',
+    h5: { fontWeight: 600 }, h6: { fontWeight: 600 }, button: { textTransform: 'none', fontWeight: 600 },
+  },
+  components: {
+    // Azul-escuro translúcido: o conteúdo aparece de leve ao rolar.
+    MuiAppBar: { styleOverrides: { root: { backgroundColor: 'rgba(24, 45, 77, 0.88)', backdropFilter: 'blur(10px)', color: '#fff' } } },
+    MuiButton: { defaultProps: { disableElevation: true }, styleOverrides: { root: { borderRadius: 999 } } },
+    MuiPaper: { styleOverrides: { root: { backgroundImage: 'none' } } },
+    MuiCard: { defaultProps: { elevation: 0 }, styleOverrides: { root: { borderRadius: 20 } } },
+    MuiDialog: { styleOverrides: { paper: { borderRadius: 24 }, paperFullScreen: { borderRadius: 0 } } },
+  },
+}, ptBR, ptBRDatas);
+

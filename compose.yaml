@@ -1,0 +1,29 @@
+# docker compose up --build        → sistema completo em http://localhost:8080
+# docker compose up -d banco       → só o banco, para desenvolver
+name: crm-corretor
+services:
+  banco:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: crm
+      POSTGRES_USER: crm
+      POSTGRES_PASSWORD: ${DB_SENHA:-crm}
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: ["dados:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "crm"]
+      interval: 3s
+      retries: 20
+  app:
+    build: .
+    environment:
+      DB_URL: jdbc:postgresql://banco:5432/crm
+      DB_SENHA: ${DB_SENHA:-crm}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # vazio = leitura de fotos desligada
+      FOTOS_POR_DIA: ${FOTOS_POR_DIA:-40}
+      COOKIE_SEGURO: ${COOKIE_SEGURO:-false}
+    ports: ["${ACESSO:-0.0.0.0}:8080:8080"] # aberto na rede local; ACESSO=127.0.0.1 no .env restringe a este computador
+    depends_on:
+      banco: { condition: service_healthy }
+volumes:
+  dados:

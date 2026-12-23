@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRM do Corretor</title>
+<style>
+  :root {
+    --fundo: #f4f6f5; --papel: #fff; --texto: #1c2b27; --suave: #5d6d68; --linha: #d9e0dd;
+    --marca: #0f6b57; --pf: #1d5fa8; --pf-fundo: #e4eefa; --pj: #8a4b08; --pj-fundo: #fbeddb; --alerta: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fundo); color: var(--texto); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 1px solid var(--linha); background: var(--papel); border-radius: 6px; padding: 7px 12px; }
+  button:hover { border-color: var(--marca); }
+  :focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+  .principal { background: var(--marca); border-color: var(--marca); color: #fff; }
+  input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--linha); border-radius: 6px; background: var(--papel); }
+  h1 { font-size: 18px; margin: 0; } h2 { font-size: 17px; margin: 0; }
+  [hidden] { display: none !important; }
+
+  header { background: var(--papel); border-bottom: 1px solid var(--linha); padding: 12px 24px; display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+  nav { display: flex; gap: 4px; flex: 1; }
+  nav button { border-color: transparent; }
+  nav button[aria-current=page] { background: var(--fundo); font-weight: 600; }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 24px; }
+
+  .periodos { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin-bottom: 16px; color: var(--suave); }
+  .periodos label { display: flex; align-items: center; gap: 6px; }
+  .periodos input { width: 64px; padding: 4px 8px; color: var(--texto); }
+  .agenda { display: grid; grid-template-columns: minmax(300px, 2fr) 3fr; gap: 20px; align-items: start; }
+  .painel { background: var(--papel); border: 1px solid var(--linha); border-radius: 8px; padding: 16px; min-width: 0; }
+  .topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .item { border-top: 1px solid var(--linha); padding: 12px 0; }
+  .item p { margin: 3px 0; color: var(--suave); overflow-wrap: anywhere; }
+  .item strong { overflow-wrap: anywhere; }
+  .data { display: flex; align-items: center; gap: 8px; color: var(--suave); }
+  input[data-contato] { width: auto; padding: 3px 8px; color: var(--texto); }
+  .acoes { display: flex; gap: 8px; margin-top: 8px; }
+  .atraso { color: var(--alerta) !important; font-weight: 600; }
+  .vazio { color: var(--suave); padding: 16px 0; }
+  .tag { font-size: 12px; font-weight: 600; border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+  .PF { background: var(--pf-fundo); color: var(--pf); } .PJ { background: var(--pj-fundo); color: var(--pj); }
+
+  .ANIV { background: #f3e6f7; color: #7a2a91; }
+
+  .grade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .semana { text-align: center; color: var(--suave); font-size: 13px; }
+  .dia { min-height: 82px; padding: 5px; text-align: left; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .dia.hoje b { background: var(--marca); color: #fff; border-radius: 4px; padding: 0 5px; }
+  .dia[aria-pressed=true] { border-color: var(--marca); box-shadow: inset 0 0 0 1px var(--marca); }
+  .dia b { align-self: flex-start; font-size: 13px; }
+  .dia .tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+
+  .filtros { display: flex; gap: 8px; margin-bottom: 12px; } .filtros select { width: auto; }
+  .rolagem { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 9px 10px 9px 0; border-bottom: 1px solid var(--linha); vertical-align: top; }
+  th { font-size: 13px; color: var(--suave); }
+
+  dialog { border: 0; border-radius: 10px; padding: 22px; width: min(480px, calc(100vw - 32px)); color: inherit; }
+  dialog::backdrop { background: rgb(20 35 30 / .45); }
+  form { display: grid; gap: 12px; } form label { display: grid; gap: 4px; font-weight: 600; font-size: 14px; }
+  form label input, form label select { font-weight: 400; }
+  .rodape { display: flex; gap: 8px; margin-top: 6px; } .rodape .excluir { margin-right: auto; color: var(--alerta); }
+  #aviso { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--texto); color: #fff; padding: 10px 16px; border-radius: 8px; display: flex; gap: 14px; }
+  #aviso button { background: none; border: 0; color: #9fe3cf; padding: 0; font-weight: 600; }
+  @media (max-width: 820px) { .agenda { grid-template-columns: 1fr; } main { padding: 16px; } .dia { min-height: 58px; } .filtros { flex-wrap: wrap; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>CRM do Corretor</h1>
+  <nav>
+    <button data-acao="tela" data-valor="agenda">Agenda</button>
+    <button data-acao="tela" data-valor="clientes">Clientes</button>
+  </nav>
+  <button class="principal" data-acao="novo">Novo cliente</button>
+</header>
+
+<main>
+  <section id="tela-agenda">
+    <div class="periodos">
+      <span>Lembrar de falar com:</span>
+      <label>Pessoa física a cada <input type="number" min="1" max="60" id="meses-PF"> meses</label>
+      <label>Pessoa jurídica a cada <input type="number" min="1" max="60" id="meses-PJ"> meses</label>
+    </div>
+    <div class="agenda">
+      <div class="painel" id="lista-dia"></div>
+      <div class="painel" id="calendario"></div>
+    </div>
+  </section>
+
+  <section id="tela-clientes" class="painel">
+    <div class="filtros">
+      <input id="busca" type="search" placeholder="Buscar por nome, CNPJ ou telefone" aria-label="Buscar cliente">
+      <select id="filtro-tipo" aria-label="Tipo de pessoa">
+        <option value="">PF e PJ</option><option value="PF">Pessoa física</option><option value="PJ">Pessoa jurídica</option>
+      </select>
+    </div>
+    <div class="rolagem" id="tabela"></div>
+  </section>
+</main>
+
+<dialog id="dialogo"><form id="formulario"></form></dialog>
+<div id="aviso" role="status" hidden></div>
+
+<script>
+// ===== 1. CONFIGURAÇÃO: para criar um campo novo, basta incluir uma linha aqui =====
+const CAMPOS = {
+  PF: [
+    { id: 'nome', rotulo: 'Nome', obrigatorio: true },
+    { id: 'telefone', rotulo: 'Telefone', telefone: true, obrigatorio: true },
+    { id: 'telefone2', rotulo: 'Telefone 2', telefone: true },
+    { id: 'aniversario', rotulo: 'Aniversário', aniversario: true },
+  ],
+  PJ: [
+    { id: 'nome', rotulo: 'Nome fantasia', obrigatorio: true },
+    { id: 'cnpj', rotulo: 'CNPJ', obrigatorio: true },
+    { id: 'telDecisor', rotulo: 'Telefone do decisor', telefone: true },
+    { id: 'telRh', rotulo: 'Telefone do RH', telefone: true },
+    { id: 'telContato', rotulo: 'Telefone do contato', telefone: true },
+    { id: 'responsavel', rotulo: 'Nome do responsável' },
+    { id: 'aniversario', rotulo: 'Aniversário do responsável', aniversario: true },
+  ],
+};
+const TIPOS = { PF: 'Pessoa física', PJ: 'Pessoa jurídica' };
+const SITUACOES = { cliente: 'Já é cliente', potencial: 'Cliente em potencial' };
+
+// ===== 2. DADOS: ficam no navegador. Para usar um servidor, troque só carregar/salvar =====
+const CHAVE = 'crm-corretor';
+const carregar = () => JSON.parse(localStorage.getItem(CHAVE)) || { meses: { PF: 2, PJ: 3 }, clientes: exemplos() };
+const salvar = () => localStorage.setItem(CHAVE, JSON.stringify(dados));
+
+// ===== 3. REGRAS DE DATA (datas são sempre texto AAAA-MM-DD) =====
+const paraTexto = (d) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+const hoje = () => paraTexto(new Date());
+const formatar = (t) => t.split('-').reverse().join('/');
+function somarMeses(texto, n) {
+  const [a, m, d] = texto.split('-').map(Number);
+  const ultimoDia = new Date(a, m + n, 0).getDate(); // 31/01 + 1 mês = 28/02
+  return paraTexto(new Date(a, m - 1 + n, Math.min(d, ultimoDia)));
+}
+const proximoContato = (c) => somarMeses(c.ultimoContato, dados.meses[c.tipo]);
+const atrasado = (c) => proximoContato(c) < hoje();
+
+// Contatos atrasados aparecem hoje; as repetições seguintes partem dessa data.
+function caiNoDia(c, dia) {
+  const inicio = atrasado(c) ? hoje() : proximoContato(c);
+  for (let i = 0; ; i++) {
+    const data = somarMeses(inicio, i * dados.meses[c.tipo]);
+    if (data >= dia) return data === dia;
+  }
+}
+// Aniversário é guardado como "dd/mm" e se repete todo ano, até marcar que deu parabéns.
+function lerAniversario(texto) {
+  const [, d, m] = /^(\d{1,2})\/(\d{1,2})$/.exec(texto) || [];
+  const data = new Date(2024, m - 1, d); // 2024 é bissexto, então aceita 29/02
+  return data.getDate() === Number(d) && data.getMonth() === m - 1 ? `${d.padStart(2, '0')}/${m.padStart(2, '0')}` : null;
+}
+function fazAniversario(c, dia) {
+  const ano = dia.slice(0, 4);
+  if (!c.aniversario || dia < hoje() || c.parabens === ano) return false;
+  const [d, m] = c.aniversario.split('/');
+  const bissexto = new Date(ano, 1, 29).getMonth() === 1;
+  return dia.slice(5) === (c.aniversario === '29/02' && !bissexto ? '02-28' : `${m}-${d}`);
+}
+const aniversariantes = (dia) => dados.clientes.filter((c) => fazAniversario(c, dia));
+const quemFaz = (c) => (c.tipo === 'PF' ? c.nome : c.responsavel || `Responsável de ${c.nome}`);
+const clientesDoDia = (dia) => dados.clientes.filter((c) => caiNoDia(c, dia))
+  .sort((a, b) => proximoContato(a).localeCompare(proximoContato(b)) || a.nome.localeCompare(b.nome));
+
+// Clientes fictícios da primeira abertura, com datas relativas a hoje. Apague quando for usar de verdade.
+function exemplos() {
+  const h = hoje();
+  const tel = (n) => `(21) 90000-00${String(n).padStart(2, '0')}`;
+  const pf = (id, nome, situacao, dataPlano, ultimoContato) =>
+    ({ id: `ex${id}`, tipo: 'PF', nome, telefone: tel(id), telefone2: tel(id + 20), situacao, dataPlano, ultimoContato });
+  const pj = (id, nome, situacao, dataPlano, ultimoContato) =>
+    ({ id: `ex${id}`, tipo: 'PJ', nome, cnpj: `00.000.00${id}/0001-00`, telDecisor: tel(id), telRh: tel(id + 20), telContato: tel(id + 40), situacao, dataPlano, ultimoContato });
+  const dias = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return paraTexto(d); };
+  // Aniversários (a data é daqui a N dias) e responsáveis, na mesma ordem da lista abaixo
+  const extras = [[45], [12], [3], [0], [6, 'Marta Dias'], [70, 'Jorge Alves'], [20, 'Paulo Reis'], [33, 'Lúcia Prado']];
+  return [
+    pf(1, 'Ana Souza', 'cliente', somarMeses(h, -2), somarMeses(h, -2)),
+    pf(2, 'Bruno Lima', 'cliente', somarMeses(h, -14), somarMeses(h, -3)),
+    pf(3, 'Carla Mendes', 'potencial', '', dias(-50)),
+    pf(4, 'Diego Rocha', 'potencial', '', h),
+    pj(5, 'Padaria Pão Dourado', 'cliente', somarMeses(h, -3), somarMeses(h, -3)),
+    pj(6, 'Oficina Dois Irmãos', 'cliente', somarMeses(h, -10), somarMeses(h, -4)),
+    pj(7, 'Clínica Sorriso Claro', 'potencial', '', dias(-80)),
+    pj(8, 'Escola Pequeno Mundo', 'cliente', dias(-30), dias(-30)),
+  ].map((c, i) => ({ ...c, aniversario: formatar(dias(extras[i][0])).slice(0, 5), ...(extras[i][1] && { responsavel: extras[i][1] }) }));
+}
+const dados = carregar();
+// Clientes de exemplo salvos antes de existir o aniversário recebem um.
+dados.clientes = dados.clientes.map((c) => {
+  const { aniversario, responsavel } = (c.aniversario === undefined && exemplos().find((e) => e.id === c.id)) || {};
+  return aniversario ? { aniversario, ...(responsavel && { responsavel }), ...c } : c;
+});
+
+// ===== 4. TELAS =====
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (x) => `&#${x.charCodeAt(0)};`);
+const tag = (tipo) => `<span class="tag ${tipo}">${tipo}</span>`;
+const estado = { tela: 'agenda', dia: hoje(), mes: hoje().slice(0, 7) };
+
+const telefones = (c) => CAMPOS[c.tipo].filter((f) => f.telefone && c[f.id])
+  .map((f) => `${f.rotulo}: <a href="tel:${esc(c[f.id].replace(/[^\d+]/g, ''))}">${esc(c[f.id])}</a>`).join('<br>');
+
+const campoData = (c) => `<input type="date" data-contato="${c.id}" value="${c.ultimoContato}" max="${hoje()}" aria-label="Último contato com ${esc(c.nome)}">`;
+
+function desenhar() {
+  for (const t of ['agenda', 'clientes']) {
+    $(`#tela-${t}`).hidden = estado.tela !== t;
+    const botao = $(`nav [data-valor=${t}]`);
+    estado.tela === t ? botao.setAttribute('aria-current', 'page') : botao.removeAttribute('aria-current');
+  }
+  desenharDia(); desenharCalendario(); desenharTabela();
+}
+
+function desenharDia() {
+  const ehHoje = estado.dia === hoje();
+  const lista = clientesDoDia(estado.dia);
+  const niver = aniversariantes(estado.dia);
+  const total = lista.length + niver.length;
+  const vazio = dados.clientes.length
+    ? '<p class="vazio">Nada previsto para este dia.</p>'
+    : '<p class="vazio">Cadastre o primeiro cliente para montar sua agenda.</p>';
+  $('#lista-dia').innerHTML = `
+    <div class="topo"><h2>${ehHoje ? 'Para fazer hoje' : 'Para fazer em ' + formatar(estado.dia)}${total ? ` (${total})` : ''}</h2>
+      ${ehHoje ? '' : '<button data-acao="hoje">Voltar para hoje</button>'}</div>
+    ${niver.map((c) => `
+      <div class="item">
+        <strong>${esc(quemFaz(c))}</strong> <span class="tag ANIV">Aniversário</span>
+        ${c.tipo === 'PJ' ? `<p>${esc(c.nome)}</p>` : ''}
+        <p>${telefones(c)}</p>
+        <div class="acoes">${ehHoje ? `<button class="principal" data-acao="parabens" data-id="${c.id}">Dei parabéns</button>` : ''}
+          <button data-acao="editar" data-id="${c.id}">Editar</button></div>
+      </div>`).join('')}
+    ${lista.map((c) => `
+      <div class="item">
+        <strong>${esc(c.nome)}</strong> ${tag(c.tipo)}
+        <p>${SITUACOES[c.situacao]}${c.dataPlano ? `. Plano gerado em ${formatar(c.dataPlano)}` : ''}</p>
+        <label class="data">Último contato ${campoData(c)}</label>
+        ${ehHoje && atrasado(c) ? `<p class="atraso">Atrasado desde ${formatar(proximoContato(c))}</p>` : ''}
+        <p>${telefones(c)}</p>
+        <div class="acoes"><button class="principal" data-acao="contato" data-id="${c.id}">Falei hoje</button>
+          <button data-acao="editar" data-id="${c.id}">Editar</button></div>
+      </div>`).join('')}${total ? '' : vazio}`;
+}
+
+function desenharCalendario() {
+  const [ano, mes] = estado.mes.split('-').map(Number);
+  const primeiro = new Date(ano, mes - 1, 1);
+  const total = new Date(ano, mes, 0).getDate();
+  let dias = '';
+  for (let d = 1; d <= total; d++) {
+    const data = `${estado.mes}-${String(d).padStart(2, '0')}`;
+    const lista = [
+      ...aniversariantes(data).map((c) => ({ classe: 'ANIV', texto: `Aniv. ${quemFaz(c)}` })),
+      ...clientesDoDia(data).map((c) => ({ classe: c.tipo, texto: c.nome })),
+    ];
+    dias += `<button class="dia ${data === hoje() ? 'hoje' : ''}" data-acao="dia" data-valor="${data}"
+      aria-pressed="${data === estado.dia}" aria-label="${formatar(data)}, ${lista.length} tarefa(s)" ${d === 1 ? `style="grid-column-start:${primeiro.getDay() + 1}"` : ''}>
+      <b>${d}</b>${lista.slice(0, 2).map((t) => `<span class="tag ${t.classe}" title="${esc(t.texto)}">${esc(t.texto)}</span>`).join('')}
+      ${lista.length > 2 ? `<small>+${lista.length - 2}</small>` : ''}</button>`;
+  }
+  $('#calendario').innerHTML = `
+    <div class="topo"><button data-acao="mes" data-valor="-1">Anterior</button>
+      <h2>${primeiro.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}</h2>
+      <button data-acao="mes" data-valor="1">Próximo</button></div>
+    <div class="grade">${['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((s) => `<div class="semana">${s}</div>`).join('')}${dias}</div>`;
+}
+
+function desenharTabela() {
+  const busca = $('#busca').value.trim().toLowerCase();
+  const tipo = $('#filtro-tipo').value;
+  const lista = dados.clientes
+    .filter((c) => (!tipo || c.tipo === tipo) && CAMPOS[c.tipo].some((f) => (c[f.id] || '').toLowerCase().includes(busca)))
+    .sort((a, b) => a.nome.localeCompare(b.nome));
+  $('#tabela').innerHTML = lista.length ? `<table>
+    <thead><tr><th>Cliente</th><th>Telefones</th><th>Situação</th><th>Último contato</th><th>Próximo contato</th><th></th></tr></thead>
+    <tbody>${lista.map((c) => `<tr>
+      <td><strong>${esc(c.nome)}</strong> ${tag(c.tipo)}${c.cnpj ? `<br>${esc(c.cnpj)}` : ''}
+        ${c.aniversario ? `<br>Aniversário${c.tipo === 'PJ' ? ` de ${esc(c.responsavel || 'responsável')}` : ''}: ${esc(c.aniversario)}` : ''}</td>
+      <td>${telefones(c)}</td><td>${SITUACOES[c.situacao]}</td><td>${campoData(c)}</td>
+      <td class="${atrasado(c) ? 'atraso' : ''}">${formatar(proximoContato(c))}</td>
+      <td><button data-acao="editar" data-id="${c.id}">Editar</button></td></tr>`).join('')}</tbody></table>`
+    : '<p class="vazio">Nenhum cliente encontrado.</p>';
+}
+
+// ===== 5. FORMULÁRIO =====
+let editando = null; // cliente em edição, ou null para cadastro novo
+const opcoes = (obj, atual) => Object.entries(obj).map(([v, r]) => `<option value="${v}" ${v === atual ? 'selected' : ''}>${r}</option>`).join('');
+
+function desenharFormulario(v) {
+  $('#formulario').innerHTML = `
+    <h2>${editando ? 'Editar cliente' : 'Novo cliente'}</h2>
+    <label>Tipo<select name="tipo" ${editando ? 'disabled' : ''}>${opcoes(TIPOS, v.tipo)}</select></label>
+    ${CAMPOS[v.tipo].map((f) => `<label>${f.rotulo}${f.obrigatorio ? '' : ' (opcional)'}
+      <input name="${f.id}" value="${esc(v[f.id])}" ${f.telefone ? 'type="tel"' : ''} ${f.aniversario ? 'placeholder="dd/mm" maxlength="5"' : ''} ${f.obrigatorio ? 'required' : ''}></label>`).join('')}
+    <label>Situação<select name="situacao">${opcoes(SITUACOES, v.situacao)}</select></label>
+    ${v.situacao === 'cliente' ? `<label>Data de geração do plano<input type="date" name="dataPlano" max="${hoje()}" value="${esc(v.dataPlano)}" required></label>` : ''}
+    <label>Data do último contato<input type="date" name="ultimoContato" max="${hoje()}" value="${esc(v.ultimoContato)}" required></label>
+    <div class="rodape">${editando ? '<button type="button" class="excluir" data-acao="excluir">Excluir</button>' : ''}
+      <button type="button" data-acao="fechar" style="${editando ? '' : 'margin-left:auto'}">Cancelar</button>
+      <button class="principal">Salvar</button></div>`;
+}
+const lerFormulario = () => ({ ...(editando && { tipo: editando.tipo }), ...Object.fromEntries(new FormData($('#formulario'))) });
+
+function abrirFormulario(cliente = null) {
+  editando = cliente;
+  desenharFormulario(cliente || { tipo: 'PF', situacao: 'cliente' });
+  $('#dialogo').showModal();
+}
+
+$('#formulario').addEventListener('change', (e) => {
+  const nome = e.target.name;
+  // Em cadastro novo, o último contato começa na data de geração do plano.
+  if (nome === 'dataPlano' && !editando) $('#formulario [name=ultimoContato]').value = e.target.value;
+  if (nome !== 'tipo' && nome !== 'situacao') return;
+  const v = lerFormulario();
+  if (nome === 'situacao' && !editando) v.ultimoContato = v.situacao === 'potencial' ? hoje() : '';
+  desenharFormulario(v);
+  $(`#formulario [name=${nome}]`).focus();
+});
+
+$('#formulario').addEventListener('input', (e) => e.target.setCustomValidity?.(''));
+
+$('#formulario').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const v = lerFormulario();
+  for (const k in v) v[k] = v[k].trim();
+  if (!v.nome) return invalidar('nome', 'Informe o nome.');
+  if (v.aniversario) {
+    v.aniversario = lerAniversario(v.aniversario);
+    if (!v.aniversario) return invalidar('aniversario', 'Informe dia e mês, por exemplo 05/03.');
+  }
+  if (editando && editando.aniversario !== v.aniversario) v.parabens = ''; // data corrigida volta para a agenda
+  if (v.tipo === 'PJ') {
+    const limpo = v.cnpj.toUpperCase().replace(/[^A-Z0-9]/g, ''); // aceita também o CNPJ alfanumérico
+    if (!/^[A-Z0-9]{12}\d{2}$/.test(limpo)) return invalidar('cnpj', 'O CNPJ precisa ter 14 caracteres.');
+    v.cnpj = limpo.replace(/(.{2})(.{3})(.{3})(.{4})(.{2})/, '$1.$2.$3/$4-$5');
+  }
+  v.dataPlano ??= ''; // cliente em potencial ainda não tem plano
+  if (editando) Object.assign(editando, v);
+  else dados.clientes.push({ id: crypto.randomUUID?.() || String(Date.now()), ...v });
+  salvar(); $('#dialogo').close(); desenhar(); avisar('Cliente salvo.');
+});
+function invalidar(campo, mensagem) {
+  const el = $(`#formulario [name=${campo}]`);
+  el.setCustomValidity(mensagem); el.reportValidity();
+}
+
+// ===== 6. AÇÕES DOS BOTÕES (data-acao="...") =====
+const buscar = (id) => dados.clientes.find((c) => c.id === id);
+function mudarContato(c, data) {
+  const anterior = c.ultimoContato;
+  c.ultimoContato = data; salvar();
+  avisar(`${c.nome}: próximo contato em ${formatar(proximoContato(c))}.`, () => { c.ultimoContato = anterior; });
+}
+const ACOES = {
+  tela: (b) => { estado.tela = b.dataset.valor; },
+  novo: () => abrirFormulario(),
+  editar: (b) => abrirFormulario(buscar(b.dataset.id)),
+  fechar: () => $('#dialogo').close(),
+  dia: (b) => { estado.dia = b.dataset.valor; },
+  hoje: () => { estado.dia = hoje(); estado.mes = hoje().slice(0, 7); },
+  mes: (b) => { estado.mes = somarMeses(estado.mes + '-01', Number(b.dataset.valor)).slice(0, 7); },
+  contato: (b) => {
+    mudarContato(buscar(b.dataset.id), hoje());
+  },
+  parabens: (b) => {
+    const c = buscar(b.dataset.id);
+    c.parabens = hoje().slice(0, 4); salvar();
+    avisar(`Parabéns registrado para ${quemFaz(c)}.`, () => { c.parabens = ''; });
+  },
+  excluir: () => {
+    if (!confirm(`Excluir ${editando.nome}? Isso não pode ser desfeito.`)) return;
+    dados.clientes = dados.clientes.filter((c) => c !== editando);
+    salvar(); $('#dialogo').close();
+  },
+  desfazer: () => { desfazer?.(); salvar(); $('#aviso').hidden = true; },
+};
+document.addEventListener('click', (e) => {
+  const botao = e.target.closest('[data-acao]');
+  if (!botao) return;
+  aplicarData(); // não perde uma data recém-alterada
+  ACOES[botao.dataset.acao](botao);
+  desenhar();
+});
+
+// Alterar a data de último contato na agenda ou na tabela. Espera um instante antes de
+// recalcular, para não redesenhar a tela enquanto a pessoa ainda digita a data.
+let campoPendente = null, esperaData;
+document.addEventListener('change', (e) => {
+  if (!e.target.dataset.contato) return;
+  campoPendente = e.target;
+  clearTimeout(esperaData);
+  esperaData = setTimeout(() => { aplicarData(); desenhar(); }, 700);
+});
+function aplicarData() {
+  const campo = campoPendente;
+  campoPendente = null; clearTimeout(esperaData);
+  if (!campo) return;
+  if (campo.value < '2000-01-01' || campo.value > hoje()) return avisar('Informe uma data válida, até hoje.');
+  mudarContato(buscar(campo.dataset.contato), campo.value);
+}
+
+$('#busca').addEventListener('input', desenharTabela);
+$('#filtro-tipo').addEventListener('change', desenharTabela);
+for (const tipo of ['PF', 'PJ']) {
+  const campo = $(`#meses-${tipo}`);
+  campo.value = dados.meses[tipo];
+  campo.addEventListener('change', () => {
+    dados.meses[tipo] = Math.min(60, Math.max(1, Math.round(Number(campo.value)) || 1));
+    campo.value = dados.meses[tipo];
+    salvar(); desenhar();
+  });
+}
+
+let desfazer = null, relogio;
+function avisar(texto, aoDesfazer = null) {
+  desfazer = aoDesfazer;
+  $('#aviso').innerHTML = `<span>${esc(texto)}</span>${aoDesfazer ? '<button data-acao="desfazer">Desfazer</button>' : ''}`;
+  $('#aviso').hidden = false;
+  clearTimeout(relogio);
+  relogio = setTimeout(() => { $('#aviso').hidden = true; }, 7000);
+}
+
+desenhar();
+</script>
+</body>
+</html>
