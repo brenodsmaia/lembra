@@ -7,11 +7,11 @@ import { useAvisar } from './Avisos';
 type Props = {
   valor: string | null; rotulo: string; aoMudar: (iso: string) => Promise<boolean>;
   descricao: string; // para leitor de tela, ex.: "último contato com Ana"
-  largo?: boolean; erro?: string; dica?: string;
+  erro?: string; dica?: string;
 };
 
 /** Data editável no lugar. Salva ao escolher o dia no calendário, com Enter ou ao sair do campo. */
-export function CampoData({ valor, rotulo, descricao, aoMudar, largo, erro, dica }: Props) {
+export function CampoData({ valor, rotulo, descricao, aoMudar, erro, dica }: Props) {
   const avisar = useAvisar();
   const inicial = () => (valor ? dayjs(valor) : null);
   const [data, setData] = useState<dayjs.Dayjs | null>(inicial);
@@ -41,12 +41,13 @@ export function CampoData({ valor, rotulo, descricao, aoMudar, largo, erro, dica
   return (
     <DatePicker
       key={versao} label={rotulo || undefined} value={data} disableFuture minDate={dayjs('1950-01-01')}
+      dayOfWeekFormatter={(d) => d.format('dddd')[0].toUpperCase()} // D S T Q Q S S; o padrão "2ª, 3ª" parecia dia do mês
       onChange={(d) => setData(d)}
       // Só quando a escolha termina: escolher o ano, ou tocar em um dia antes do OK no celular, ainda não grava.
       onAccept={(d, contexto) => { if (contexto.source === 'view') void salvar(d); }}
       slotProps={{
         textField: {
-          ...(largo ? { fullWidth: true } : { size: 'small' as const, sx: { width: 168 } }), helperText: erro ?? dica, ...(erro && { error: true }),
+          fullWidth: true, helperText: erro ?? dica, ...(erro && { error: true }),
           onBlur: (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) void salvar(data); },
           onKeyDown: (e) => { if (e.key === 'Enter') void salvar(data); },
         },

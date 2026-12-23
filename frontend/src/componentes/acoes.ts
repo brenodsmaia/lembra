@@ -3,6 +3,9 @@ import { api, type Tipo } from '../api';
 import { dataBr } from '../formatos';
 import { useAvisar } from './Avisos';
 
+/** Nome completo pode ter 120 letras; a mensagem fica curta e ainda diz de quem é. */
+const curto = (nome: string) => (nome.length > 28 ? `${nome.slice(0, 27).trimEnd()}…` : nome);
+
 /** Ações usadas em mais de uma tela. Depois de cada uma, agenda e listas são recarregadas. */
 export function useAcoes() {
   const consultas = useQueryClient();
@@ -24,12 +27,12 @@ export function useAcoes() {
 
   const mudarContato = (tipo: Tipo, id: number, nome: string, anterior: string, data: string) => executar(async () => {
     const c = await api.registrarContato(tipo, id, data);
-    avisar(`${nome}: próximo contato em ${dataBr(c.proximoContato)}.`,
+    avisar(`${curto(nome)}: próximo contato em ${dataBr(c.proximoContato)}`,
       () => executar(() => api.registrarContato(tipo, id, anterior)));
   });
   const darParabens = (tipo: Tipo, id: number, nome: string) => executar(async () => {
     await api.darParabens(tipo, id);
-    avisar(`Parabéns registrado para ${nome}.`, () => executar(() => api.desfazerParabens(tipo, id)));
+    avisar(`${curto(nome)}: parabéns registrado.`, () => executar(() => api.desfazerParabens(tipo, id)));
   });
   return { executar, recarregar, mudarContato, darParabens };
 }

@@ -2,6 +2,12 @@ import dayjs from 'dayjs';
 
 export const dataBr = (iso: string) => dayjs(iso).format('DD/MM/YYYY');
 
+/** "Atrasado há 12 dias". Mesmo texto na agenda, nas listas e na ficha. */
+export function atraso(proximoContato: string, hoje: string) {
+  const dias = dayjs(hoje).diff(proximoContato, 'day');
+  return dias > 0 ? `Atrasado há ${dias} ${dias === 1 ? 'dia' : 'dias'}` : '';
+}
+
 export function telefone(texto: string) {
   let n = texto.replace(/\D/g, '').replace(/^0+/, ''); // 011... vira 11...
   if (/^\s*\+55/.test(texto) || (n.length === 13 && n.startsWith('55'))) n = n.slice(2); // número colado com o código do Brasil

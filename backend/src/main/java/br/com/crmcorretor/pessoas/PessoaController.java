@@ -1,6 +1,7 @@
 package br.com.crmcorretor.pessoas;
 
 import br.com.crmcorretor.acesso.CorretorLogado;
+import br.com.crmcorretor.comum.Filtro;
 import br.com.crmcorretor.comum.NovaData;
 import br.com.crmcorretor.comum.Pagina;
 import br.com.crmcorretor.comum.Situacao;
@@ -41,9 +42,10 @@ class PessoaController {
     @GetMapping
     @Transactional(readOnly = true)
     Pagina<PessoaResposta> listar(@AuthenticationPrincipal CorretorLogado eu,
-                                  @RequestParam(defaultValue = "") String busca, @RequestParam(defaultValue = "0") int pagina) {
+                                  @RequestParam(defaultValue = "") String busca, @RequestParam(defaultValue = "TODOS") Filtro filtro,
+                                  @RequestParam(defaultValue = "0") int pagina) {
         int meses = periodos.doCorretor(eu.id()).mesesPessoas();
-        var resultado = pessoas.buscar(eu.id(), busca, Textos.numerosDaBusca(busca),
+        var resultado = pessoas.buscar(eu.id(), busca, Textos.numerosDaBusca(busca), filtro.situacoes(), filtro.contatoAntesDe(meses),
                 PageRequest.of(Math.max(pagina, 0), Pagina.TAMANHO));
         return Pagina.de(resultado, p -> resposta(p, meses));
     }

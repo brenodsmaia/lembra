@@ -5,7 +5,7 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import { useState } from 'react';
 import { api, ErroApi, type Cadastro, type Tipo } from '../api';
-import { nomeDe } from '../cadastros';
+import { cnpjDe, nomeDe } from '../cadastros';
 import { useAcoes } from './acoes';
 import { useAvisar } from './Avisos';
 
@@ -16,7 +16,7 @@ export function ExcluirVarios({ tipo, cadastros, aoFechar, aoExcluir }: Props) {
   const { recarregar } = useAcoes();
   const avisar = useAvisar();
   const [enviando, setEnviando] = useState(false);
-  const nomes = cadastros.map((c) => nomeDe(tipo, c));
+  const nomes = cadastros.map((c) => nomeDe(tipo, c) + (cnpjDe(c) && ` (CNPJ ${cnpjDe(c)})`));
 
   async function excluir() {
     setEnviando(true);

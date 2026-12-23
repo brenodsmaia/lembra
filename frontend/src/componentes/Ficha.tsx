@@ -18,7 +18,7 @@ import dayjs from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
 import { api, ErroApi, type Cadastro, type Situacao, type Tipo } from '../api';
 import { CADASTROS, nomeDe, planoDe, SITUACOES } from '../cadastros';
-import { dataBr, telefone } from '../formatos';
+import { atraso, dataBr, telefone } from '../formatos';
 import { useAcoes } from './acoes';
 import { useAvisar } from './Avisos';
 import { CampoData } from './CampoData';
@@ -182,7 +182,7 @@ function Campos({ tipo, cadastro, aoFechar, pedirParaFechar }: PropsCampos) {
   const telefones = cadastro ? config.campos.filter((c) => c.telefone && cadastro[c.id]) : [];
   const campoData = (campo: 'dataPlano' | 'ultimoContato', rotulo: string, dica?: string) => (
     <CampoData
-      largo valor={v[campo]} rotulo={rotulo} descricao={rotulo.toLowerCase()} erro={erros[campo]} dica={dica}
+      valor={v[campo]} rotulo={rotulo} descricao={rotulo.toLowerCase()} erro={erros[campo]} dica={dica}
       aoMudar={async (iso) => {
         if (campo === 'dataPlano') mudarAcompanhamento({ dataPlano: iso });
         else mudar({ ultimoContato: iso });
@@ -216,7 +216,7 @@ function Campos({ tipo, cadastro, aoFechar, pedirParaFechar }: PropsCampos) {
             <Stack direction="row" sx={{ alignItems: 'center', gap: 2, mt: 2 }}>
               <Button variant="contained" startIcon={<CheckRounded />} disabled={v.ultimoContato === hoje}
                 onClick={() => { mudar({ ultimoContato: hoje }); void salvar(); }}>Falei hoje</Button>
-              <Typography variant="body2" color={cadastro.proximoContato < hoje ? 'error' : 'textSecondary'}>Próximo contato: {dataBr(cadastro.proximoContato)}</Typography>
+              <Typography variant="body2" color={cadastro.proximoContato < hoje ? 'error' : 'textSecondary'}>{atraso(cadastro.proximoContato, hoje) || `Próximo contato em ${dataBr(cadastro.proximoContato)}`}</Typography>
             </Stack>
           </>
         )}

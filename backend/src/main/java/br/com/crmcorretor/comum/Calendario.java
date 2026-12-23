@@ -29,6 +29,12 @@ public final class Calendario {
         return dias;
     }
 
+    /** Está atrasado quem teve o último contato antes deste dia. Mesma conta de "último contato + meses < hoje". */
+    public static LocalDate limiteDeAtraso(int meses, LocalDate hoje) {
+        LocalDate limite = hoje.minusMonths(meses);
+        return limite.plusMonths(meses).isBefore(hoje) ? limite.plusDays(1) : limite; // 31/03 menos 1 mês é 28/02, que venceu em 28/03
+    }
+
     /** Aniversários de hoje em diante, sem os anos em que os parabéns já foram dados. */
     public static List<LocalDate> aniversariosEntre(String nascimento, Integer parabensAno, LocalDate hoje, LocalDate de, LocalDate ate) {
         List<LocalDate> dias = new ArrayList<>();

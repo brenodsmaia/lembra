@@ -15,6 +15,9 @@ O que falta fazer, da maior para a menor prioridade em cada bloco. Ao terminar u
 ## Problemas conhecidos
 
 - [ ] Cadastro novo ainda não salvo: o botão Voltar do celular fecha a ficha e descarta o que foi digitado, sem perguntar
+- [ ] O botão Voltar do celular sai da tela em vez de fechar "Ligar para quem?" e "Lembretes"
+- [ ] Tarde da noite, em fusos atrás de Brasília (Manaus, Acre), a agenda de hoje pode aparecer vazia
+- [ ] As telas não têm testes automáticos
 - [ ] O mesmo cadastro aberto em duas abas: a última a salvar apaga a alteração da outra
 - [ ] "Dei parabéns" logo após a virada do ano, para aniversário de 31/12, conta para o ano novo
 - [ ] Importação de empresa com dois telefones genéricos guarda só um, sem avisar
@@ -39,6 +42,7 @@ Propostos por um agente no papel de corretor. São hipóteses, a confirmar com c
 
 ## Outros itens do produto
 
+- [ ] Redesenho das telas que faltam: cadastro, importar e primeira entrada (veja [docs/critica-ux.md](docs/critica-ux.md))
 - [ ] Decidir se empresa pode ser cadastrada sem CNPJ
 - [ ] Ligar a leitura de fotos e testar com páginas reais, escritas à mão (precisa de chave da Anthropic)
 - [ ] Aplicativo Android: primeiro o site instalável no celular; depois, se fizer falta, o app na Play Store
@@ -55,4 +59,5 @@ Propostos por um agente no papel de corretor. São hipóteses, a confirmar com c
 - [x] Ficha em painel lateral, que salva sozinha ao editar
 - [x] Logo nova: laço amarelo sobre azul-escuro
 - [x] Busca sem acento e com as palavras em qualquer ordem
+- [x] Agenda e listas redesenhadas para o celular e o computador, com filtros e "Ligar para quem?"
 - [x] Revisão do back-end e do front-end, com correções e testes

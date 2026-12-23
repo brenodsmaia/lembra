@@ -149,6 +149,29 @@ class ApiTest {
     }
 
     @Test
+    void filtrosDaListaEResponsavelNaAgenda() throws Exception {
+        Cookie eu = conta("filtros@teste.local");
+        String antigo = ",'ultimoContato':'" + hoje.minusMonths(4) + "'";
+        for (String[] c : new String[][] {{"/api/pessoas", pessoa("Ana")}, {"/api/empresas", empresa("11222333000181")}}) {
+            String cliente = c[1].replace("'POTENCIAL'", "'CLIENTE','dataPlano':'" + hoje.minusYears(1) + "'").replace("}", antigo + ",'responsavel':'Jorge'}");
+            enviar(post(c[0]), eu, cliente).andExpect(status().isCreated());
+            enviar(post(c[0]), eu, c[1].replace("11222333000181", "11444777000161").replace("Ana", "Bia")).andExpect(status().isCreated());
+            String[][] casos = {{"TODOS", "2"}, {"ATRASADOS", "1"}, {"CLIENTES", "1"}, {"POTENCIAIS", "1"}};
+            for (String[] f : casos)
+                mvc.perform(get(c[0]).param("filtro", f[0]).cookie(eu)).andExpect(jsonPath("$.total").value(Integer.parseInt(f[1])));
+            mvc.perform(get(c[0]).param("filtro", "ATRASADOS").param("busca", "zzz").cookie(eu)).andExpect(jsonPath("$.total").value(0));
+            mvc.perform(get(c[0]).param("filtro", "OUTRO").cookie(eu)).andExpect(status().isBadRequest());
+        }
+        Cookie outro = conta("filtros2@teste.local"); // ninguém vê os cadastros de outro corretor
+        for (String url : new String[] {"/api/pessoas", "/api/empresas"})
+            for (String f : new String[] {"TODOS", "ATRASADOS", "CLIENTES", "POTENCIAIS"})
+                mvc.perform(get(url).param("filtro", f).cookie(outro)).andExpect(jsonPath("$.total").value(0));
+        enviar(put("/api/periodos"), eu, "{'mesesPessoas':5,'mesesEmpresas':3}").andExpect(status().isOk());
+        mvc.perform(get("/api/pessoas?filtro=ATRASADOS").cookie(eu)).andExpect(jsonPath("$.total").value(0));
+        agenda(eu, hoje).andExpect(jsonPath("$.tarefas", hasSize(1))).andExpect(jsonPath("$.tarefas[0].responsavel").value("Jorge"));
+    }
+
+    @Test
     void operadoraEPlanoAparecemNaListaNaBuscaENaAgenda() throws Exception {
         Cookie eu = conta("plano@teste.local");
         String plano = ",'operadora':' Bradesco Saúde ','plano':'Top Nacional','ultimoContato':'" + hoje.minusMonths(5) + "'}";
