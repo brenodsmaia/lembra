@@ -1,6 +1,7 @@
 package br.com.crmcorretor.empresas;
 
 import br.com.crmcorretor.acesso.CorretorLogado;
+import br.com.crmcorretor.comum.Filtro;
 import br.com.crmcorretor.comum.NovaData;
 import br.com.crmcorretor.comum.Pagina;
 import br.com.crmcorretor.comum.Situacao;
@@ -42,9 +43,10 @@ class EmpresaController {
     @GetMapping
     @Transactional(readOnly = true)
     Pagina<EmpresaResposta> listar(@AuthenticationPrincipal CorretorLogado eu,
-                                  @RequestParam(defaultValue = "") String busca, @RequestParam(defaultValue = "0") int pagina) {
+                                  @RequestParam(defaultValue = "") String busca, @RequestParam(defaultValue = "TODOS") Filtro filtro,
+                                  @RequestParam(defaultValue = "0") int pagina) {
         int meses = periodos.doCorretor(eu.id()).mesesEmpresas();
-        var resultado = empresas.buscar(eu.id(), busca, busca.matches(".*\\d.*") ? Textos.cnpj(busca) : "", Textos.numerosDaBusca(busca),
+        var resultado = empresas.buscar(eu.id(), busca, busca.matches(".*\\d.*") ? Textos.cnpj(busca) : "", Textos.numerosDaBusca(busca), filtro.situacoes(), filtro.contatoAntesDe(meses),
                 PageRequest.of(Math.max(pagina, 0), Pagina.TAMANHO));
         return Pagina.de(resultado, e -> resposta(e, meses));
     }

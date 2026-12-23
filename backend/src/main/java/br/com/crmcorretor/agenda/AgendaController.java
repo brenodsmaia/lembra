@@ -76,7 +76,7 @@ class AgendaController {
     }
 
     private static Tarefa tarefa(LocalDate dia, Tipo tipo, Origem origem, Cadastro c, String titulo, String empresa, LocalDate atraso) {
-        return new Tarefa(dia, tipo, origem, c.getId(), titulo, empresa, c.getSituacao(), c.getDataPlano(), c.getUltimoContato(),
+        return new Tarefa(dia, tipo, origem, c.getId(), titulo, empresa, c instanceof Empresa e ? e.getResponsavel() : null, c.getSituacao(), c.getDataPlano(), c.getUltimoContato(),
                 atraso, c.getOperadora(), c.getPlano(),
                 tipo == Tipo.ANIVERSARIO ? idade(c.getNascimento(), dia) : null, telefones(c));
     }

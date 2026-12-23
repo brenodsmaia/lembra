@@ -49,6 +49,16 @@ class CalendarioTest {
     }
 
     @Test
+    void limiteDeAtrasoDaOMesmoResultadoQueSomarOsMeses() {
+        for (int meses : new int[] {1, 2, 3, 12, 60})
+            for (LocalDate hoje = d("2027-01-01"); hoje.isBefore(d("2028-04-02")); hoje = hoje.plusDays(1)) {
+                LocalDate limite = Calendario.limiteDeAtraso(meses, hoje);
+                for (LocalDate contato = limite.minusDays(5); contato.isBefore(limite.plusDays(5)); contato = contato.plusDays(1))
+                    assertThat(contato.isBefore(limite)).as("%s + %s meses, em %s", contato, meses, hoje).isEqualTo(contato.plusMonths(meses).isBefore(hoje));
+            }
+    }
+
+    @Test
     void anoDoAniversarioEOpcionalMasPrecisaExistir() {
         assertThat(Calendario.anoDe("05/03/1980")).isEqualTo(1980);
         assertThat(Calendario.anoDe("05/03")).isNull();
