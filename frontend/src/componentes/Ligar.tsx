@@ -35,7 +35,7 @@ export function Ligar({ telefones, nome, detalhe, aparencia }: Props) {
   if (!primeiro) return aparencia === 'icone' ? null : <Typography variant="body2" color="textSecondary">Sem telefone</Typography>;
 
   const fechar = () => setAncora(null);
-  const escolher = { onClick: (e: MouseEvent<HTMLElement>) => setAncora(e.currentTarget), 'aria-haspopup': 'dialog' as const };
+  const escolher = { onClick: (e: MouseEvent<HTMLElement>) => setAncora(e.currentTarget), 'aria-haspopup': larga ? 'menu' as const : 'dialog' as const };
   const acao = outros.length ? escolher : { href: discar(primeiro) };
   const numero = telefone(primeiro.numero);
 

@@ -65,7 +65,7 @@ export function Agenda({ abrir }: { abrir: Abrir }) {
           </Stack>
           <Box sx={{ display: 'grid', gap: 3, alignItems: 'start', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
             <Dia key={dia} dia={dia} abrir={abrir} voltar={voltar} />
-            <Box sx={{ position: 'sticky', top: 88 }}>{mes}</Box>
+            <Box sx={{ position: 'sticky', top: 88, maxHeight: 'calc(100vh - 104px)', overflowY: 'auto', borderRadius: '20px' }}>{mes}</Box>
           </Box>
         </Stack>
       ) : (
@@ -104,7 +104,7 @@ function Dia({ dia, abrir, voltar }: { dia: string; abrir: Abrir; voltar?: () =>
   return (
     <Stack component="section" spacing={1.5} aria-label={ehHoje ? 'Para fazer hoje' : `Para fazer em ${dataBr(dia)}`} sx={{ minWidth: 0 }}>
       {ehHoje ? !!tarefas.length && (
-        <Typography component="h2" role="status" sx={{ fontWeight: 600 }}>{grupos.map((g) => g.resumo(g.itens.length)).join(', ')}</Typography>
+        <Typography component="h2" sx={{ fontWeight: 600 }}><span role="status">{grupos.map((g) => g.resumo(g.itens.length)).join(', ')}</span></Typography>
       ) : (
         <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
           <Typography component="h2" sx={{ fontWeight: 600 }}>{titulo[0].toUpperCase() + titulo.slice(1)}{!!tarefas.length && `: ${tarefas.length} para falar`}</Typography>
@@ -167,7 +167,7 @@ function ItemTarefa({ t, hoje, abrir }: { t: Tarefa; hoje: string; abrir: Abrir 
   const segundoBotao = { variant: 'outlined' as const, loading: salvando, sx: { minHeight: 44, px: 2.5, flex: { xs: 1, md: 'none' }, whiteSpace: 'nowrap' } };
   return (
     <Box sx={{ px: 1.5, py: 1, borderTop: 1, borderColor: 'divider', '&:first-of-type': { borderTop: 0 } }}>
-      <ButtonBase onClick={() => abrir({ tipo, id: t.cadastroId })} aria-label={`Abrir ficha de ${t.empresa ?? t.titulo}. ${motivo}. ${detalhe}`}
+      <ButtonBase onClick={() => abrir({ tipo, id: t.cadastroId })} aria-label={`Abrir ficha de ${t.empresa ?? t.titulo}. ${contato ? '' : `${t.titulo}: `}${motivo}. ${detalhe}`}
         sx={{ width: '100%', gap: 1.5, textAlign: 'left', borderRadius: 2, '&.Mui-focusVisible': { outline: '3px solid', outlineColor: 'primary.main' } }}>
         <Avatar sx={(tema) => ({ bgcolor: `color-mix(in srgb, ${tema.vars!.palette[cor].main} 14%, transparent)`, color: `${cor}.main` })}><Icone /></Avatar>
         <Box sx={{ flex: 1, minWidth: 0, '& .MuiTypography-root': { lineHeight: 1.35 } }}>
@@ -180,9 +180,9 @@ function ItemTarefa({ t, hoje, abrir }: { t: Tarefa; hoje: string; abrir: Abrir 
       <Stack direction="row" sx={{ gap: 1, mt: 1, pl: { md: 6.5 } }}>
         <Ligar aparencia="botao" telefones={t.telefones} nome={t.empresa ?? t.titulo} detalhe={falarCom} />
         {contato && <Button {...segundoBotao} startIcon={<CheckRounded />} aria-label={`Falei hoje com ${t.titulo}`}
-          onClick={() => registrar(() => mudarContato(tipo, t.cadastroId, t.ultimoContato, hoje))}>Falei hoje</Button>}
+          onClick={() => registrar(() => mudarContato(tipo, t.cadastroId, t.titulo, t.ultimoContato, hoje))}>Falei hoje</Button>}
         {!contato && t.data === hoje && <Button {...segundoBotao} color="secondary" startIcon={<CakeRounded />} aria-label={`Dei parabéns para ${t.titulo}`}
-          onClick={() => registrar(() => darParabens(tipo, t.cadastroId))}>Dei parabéns</Button>}
+          onClick={() => registrar(() => darParabens(tipo, t.cadastroId, t.titulo))}>Dei parabéns</Button>}
       </Stack>
     </Box>
   );

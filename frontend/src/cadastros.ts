@@ -46,5 +46,7 @@ export const nomeDe = (tipo: Tipo, c: Cadastro) => String(tipo === 'pessoas' ? c
 export const telefonesDe = (tipo: Tipo, c: Cadastro): Fone[] => CADASTROS[tipo].campos.filter((f) => f.telefone && c[f.id]).map((f) => ({
   rotulo: f.rotulo.replace(/^Telefone d[oe] /, '').replace(/^./, (l) => l.toUpperCase()), numero: String(c[f.id]),
 }));
+/** O CNPJ separa filiais com o mesmo nome. Vazio para pessoas. */
+export const cnpjDe = (c: Cadastro) => (c.cnpj ? cnpj(String(c.cnpj)) : '');
 /** "Bradesco Saúde, Top Nacional"; vazio se nada foi informado. */
 export const planoDe = (c: Record<string, unknown>) => [c.operadora, c.plano].filter(Boolean).join(', ');

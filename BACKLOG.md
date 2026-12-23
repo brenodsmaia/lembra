@@ -15,6 +15,9 @@ O que falta fazer, da maior para a menor prioridade em cada bloco. Ao terminar u
 ## Problemas conhecidos
 
 - [ ] Cadastro novo ainda não salvo: o botão Voltar do celular fecha a ficha e descarta o que foi digitado, sem perguntar
+- [ ] O botão Voltar do celular sai da tela em vez de fechar "Ligar para quem?" e "Lembretes"
+- [ ] Tarde da noite, em fusos atrás de Brasília (Manaus, Acre), a agenda de hoje pode aparecer vazia
+- [ ] As telas não têm testes automáticos
 - [ ] O mesmo cadastro aberto em duas abas: a última a salvar apaga a alteração da outra
 - [ ] "Dei parabéns" logo após a virada do ano, para aniversário de 31/12, conta para o ano novo
 - [ ] Importação de empresa com dois telefones genéricos guarda só um, sem avisar

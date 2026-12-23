@@ -24,15 +24,15 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, type Cadastro, type Filtro, type Tipo } from '../api';
-import { CADASTROS, nomeDe, planoDe, SITUACOES, telefonesDe } from '../cadastros';
+import { CADASTROS, cnpjDe, nomeDe, planoDe, SITUACOES, telefonesDe } from '../cadastros';
 import { ExcluirVarios } from '../componentes/ExcluirVarios';
 import { Falha } from '../componentes/Falha';
 import type { Aberto } from '../componentes/Ficha';
 import { Ligar } from '../componentes/Ligar';
 import { useTelaLarga } from '../componentes/telaLarga';
-import { atraso, dataBr } from '../formatos';
+import { atraso, dataBr, telefone } from '../formatos';
 
 const FILTROS: [Filtro, string][] = [['TODOS', 'Todos'], ['ATRASADOS', 'Atrasados'], ['CLIENTES', 'Clientes'], ['POTENCIAIS', 'Potenciais']];
 
@@ -47,6 +47,8 @@ export function Lista({ tipo, abrir }: { tipo: Tipo; abrir: (a: Aberto) => void 
   const config = CADASTROS[tipo];
   const larga = useTelaLarga();
   const [texto, setTexto] = useState('');
+  const campoBusca = useRef<HTMLInputElement>(null);
+  const limpar = () => { setTexto(''); campoBusca.current?.focus(); };
   const [{ busca, filtro, pagina }, setConsulta] = useState({ busca: '', filtro: 'TODOS' as Filtro, pagina: 0 });
   useEffect(() => { // espera a pessoa parar de digitar
     const espera = setTimeout(() => setConsulta((c) => (c.busca === texto ? c : { ...c, busca: texto, pagina: 0 })), 300);
@@ -76,12 +78,12 @@ export function Lista({ tipo, abrir }: { tipo: Tipo; abrir: (a: Aberto) => void 
       <Card>
         <Stack direction={{ xs: 'column', md: 'row' }} sx={{ p: { xs: 1.5, md: 2 }, gap: 1.5 }}>
           <TextField
-            size="small" placeholder={larga ? config.busca : 'Buscar'} value={texto} onChange={(e) => setTexto(e.target.value)} sx={{ width: { xs: '100%', md: 420 } }}
+            inputRef={campoBusca} size="small" placeholder={larga ? config.busca : 'Buscar'} value={texto} onChange={(e) => setTexto(e.target.value)} sx={{ width: { xs: '100%', md: 420 } }}
             slotProps={{
               htmlInput: { 'aria-label': config.busca, enterKeyHint: 'search' },
               input: {
                 sx: { minHeight: 44 }, startAdornment: <InputAdornment position="start"><SearchRounded /></InputAdornment>,
-                endAdornment: texto && <InputAdornment position="end"><IconButton edge="end" aria-label="Limpar busca" onClick={() => setTexto('')}><CloseRounded /></IconButton></InputAdornment>,
+                endAdornment: texto && <InputAdornment position="end"><IconButton edge="end" aria-label="Limpar busca" onClick={limpar}><CloseRounded /></IconButton></InputAdornment>,
               },
             }}
           />
@@ -93,8 +95,9 @@ export function Lista({ tipo, abrir }: { tipo: Tipo; abrir: (a: Aberto) => void 
           </Stack>
         </Stack>
         {!!itens.length && (
-          <Stack direction="row" sx={{ alignItems: 'center', gap: 1, pl: selecionando && larga ? 0.5 : 2, pr: 1, minHeight: 48, bgcolor: selecionando ? 'action.selected' : undefined }}>
-            <Typography variant="body2" role="status" color={selecionando ? undefined : 'textSecondary'} sx={{ fontWeight: selecionando ? 600 : undefined, pl: selecionando && larga ? 1.5 : 0 }}>
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 1, pl: selecionando ? 0.5 : 2, pr: 1, minHeight: 48, bgcolor: selecionando ? 'action.selected' : undefined }}>
+            {selecionando && <MarcarTodos itens={itens} marcados={marcados} marcar={setMarcados} />}
+            <Typography variant="body2" role="status" color={selecionando ? undefined : 'textSecondary'} sx={{ fontWeight: selecionando ? 600 : undefined }}>
               {selecionando ? `${escolhidos.length} ${escolhidos.length === 1 ? 'marcado' : 'marcados'}` : `${total} ${total === 1 ? tipo.slice(0, -1) : tipo}`}
             </Typography>
             {selecionando && <Button color="error" startIcon={<DeleteOutlineRounded />} disabled={!escolhidos.length} onClick={() => setExcluindo(escolhidos)} sx={{ minHeight: 44 }}>Excluir</Button>}
@@ -110,7 +113,7 @@ export function Lista({ tipo, abrir }: { tipo: Tipo; abrir: (a: Aberto) => void 
             titulo={busca.trim() ? `Nada encontrado para "${busca.trim()}"` : filtro === 'TODOS' ? config.vazio : 'Nenhum cadastro neste filtro.'}
             dica={busca.trim() ? 'Confira a escrita ou tente só o primeiro nome, o telefone ou a operadora.' : ''}
           >
-            {!!busca.trim() && <Button variant="contained" onClick={() => setTexto('')} sx={{ minHeight: 44 }}>Limpar busca</Button>}
+            {!!busca.trim() && <Button variant="contained" onClick={limpar} sx={{ minHeight: 44 }}>Limpar busca</Button>}
             {filtro !== 'TODOS' && <Button variant="outlined" onClick={() => setConsulta({ busca, filtro: 'TODOS', pagina: 0 })} sx={{ minHeight: 44 }}>Procurar em todos</Button>}
             <Button variant="outlined" onClick={() => abrir({ tipo, id: null })} sx={{ minHeight: 44 }}>Cadastrar {config.novo.toLowerCase()}</Button>
           </Vazio>
@@ -147,20 +150,25 @@ function ProximoContato({ c, prefixo = '' }: { c: Cadastro; prefixo?: string }) 
   );
 }
 
+function MarcarTodos({ itens, marcados, marcar }: Pick<PropsItens, 'itens' | 'marcados' | 'marcar'>) {
+  const todos = itens.every((c) => marcados.includes(c.id));
+  return (
+    <Checkbox checked={todos} indeterminate={!todos && marcados.length > 0} onChange={() => marcar(todos ? [] : itens.map((c) => c.id))}
+      sx={{ width: 48, height: 48 }} slotProps={{ input: { 'aria-label': 'Marcar todos desta página' } }} />
+  );
+}
+
 const alternar = (ids: number[], id: number) => (ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]);
 const semPlano = (c: Cadastro) => (c.situacao === 'CLIENTE' ? 'Plano não informado' : 'Sem plano');
 
 /** Regra das tabelas: linhas de 64 px, no máximo duas linhas por célula, larguras fixas; clicar na linha abre a ficha. */
 function Tabela({ tipo, itens, abrir, excluir, selecionando, marcados, marcar }: PropsItens) {
-  const todos = itens.every((c) => marcados.includes(c.id));
   return (
     <Table sx={{ tableLayout: 'fixed', '& td, & th': { px: 1.5, py: 0 }, '& th': { height: 44, color: 'text.secondary', bgcolor: 'background.default' }, '& td': { height: 64 } }}>
       <TableHead>
         <TableRow>
           {selecionando && (
-            <TableCell sx={{ width: 58 }}>
-              <Checkbox checked={todos} indeterminate={!todos && marcados.length > 0} onChange={() => marcar(todos ? [] : itens.map((c) => c.id))} slotProps={{ input: { 'aria-label': 'Marcar todos desta página' } }} />
-            </TableCell>
+            <TableCell sx={{ width: 58 }} aria-label="Marcar" />
           )}
           <TableCell sx={{ width: '27%' }}>Nome</TableCell><TableCell sx={{ width: '18%' }}>Telefone</TableCell><TableCell sx={{ width: '23%' }}>Plano</TableCell>
           <TableCell sx={{ width: '13%' }}>Último contato</TableCell><TableCell sx={{ width: '19%' }}>Próximo contato</TableCell>
@@ -170,7 +178,7 @@ function Tabela({ tipo, itens, abrir, excluir, selecionando, marcados, marcar }:
       <TableBody>
         {itens.map((c) => {
           const nome = nomeDe(tipo, c);
-          const detalhe = tipo === 'empresas' ? c.responsavel || 'Responsável não informado' : c.nascimento && `Nascimento ${c.nascimento}`;
+          const detalhe = tipo === 'empresas' ? [cnpjDe(c), c.responsavel].filter(Boolean).join(', ') : c.nascimento && `Nascimento ${c.nascimento}`;
           return (
             <TableRow key={c.id} hover selected={marcados.includes(c.id)} onClick={() => (selecionando ? marcar(alternar(marcados, c.id)) : abrir(c))} sx={{ cursor: 'pointer' }}>
               {selecionando && (
@@ -183,9 +191,11 @@ function Tabela({ tipo, itens, abrir, excluir, selecionando, marcados, marcar }:
                   <Link component="button" color="inherit" underline="hover" noWrap title={nome} onClick={(e) => { e.stopPropagation(); abrir(c); }}
                     sx={{ display: 'block', maxWidth: '100%', fontSize: 16, fontWeight: 600, textAlign: 'left' }}>{nome}</Link>
                 )}
-                {detalhe && <Typography variant="body2" color="textSecondary" noWrap>{detalhe}</Typography>}
+                {detalhe && <Typography variant="body2" color="textSecondary" noWrap title={String(detalhe)}>{detalhe}</Typography>}
               </TableCell>
-              <TableCell><Ligar aparencia="tabela" telefones={telefonesDe(tipo, c)} nome={nome} /></TableCell>
+              <TableCell>
+                {selecionando ? telefone(telefonesDe(tipo, c)[0]?.numero ?? '') || 'Sem telefone' : <Ligar aparencia="tabela" telefones={telefonesDe(tipo, c)} nome={nome} />}
+              </TableCell>
               <TableCell>
                 <Typography variant="body2" noWrap title={planoDe(c)} color={planoDe(c) ? undefined : 'textSecondary'}>{planoDe(c) || semPlano(c)}</Typography>
                 <Typography variant="body2" color="textSecondary" noWrap>{SITUACOES[c.situacao]}</Typography>
@@ -219,7 +229,7 @@ function ListaCelular({ tipo, itens, abrir, selecionando, marcados, marcar }: Pr
               sx={{ flex: 1, minWidth: 0, minHeight: 80, pl: selecionando ? 0.5 : 2, py: 1, textAlign: 'left', justifyContent: 'flex-start', '&.Mui-focusVisible': { outline: '3px solid', outlineColor: 'primary.main' } }}>
               <Box sx={{ minWidth: 0, width: '100%', '& .MuiTypography-root': { lineHeight: 1.35 } }}>
                 <Typography noWrap sx={{ fontWeight: 600 }}>{nome}</Typography>
-                <Typography noWrap variant="body2" color="textSecondary">{planoDe(c) || (c.situacao === 'CLIENTE' ? 'Plano não informado' : 'Cliente em potencial, sem plano')}</Typography>
+                <Typography noWrap variant="body2" color="textSecondary">{cnpjDe(c) && `${cnpjDe(c)}, `}{planoDe(c) || (c.cnpj ? semPlano(c).toLowerCase() : c.situacao === 'CLIENTE' ? 'Plano não informado' : 'Cliente em potencial, sem plano')}</Typography>
                 <ProximoContato c={c} prefixo="Próximo contato em " />
               </Box>
             </ButtonBase>

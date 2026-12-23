@@ -162,6 +162,10 @@ class ApiTest {
             mvc.perform(get(c[0]).param("filtro", "ATRASADOS").param("busca", "zzz").cookie(eu)).andExpect(jsonPath("$.total").value(0));
             mvc.perform(get(c[0]).param("filtro", "OUTRO").cookie(eu)).andExpect(status().isBadRequest());
         }
+        Cookie outro = conta("filtros2@teste.local"); // ninguém vê os cadastros de outro corretor
+        for (String url : new String[] {"/api/pessoas", "/api/empresas"})
+            for (String f : new String[] {"TODOS", "ATRASADOS", "CLIENTES", "POTENCIAIS"})
+                mvc.perform(get(url).param("filtro", f).cookie(outro)).andExpect(jsonPath("$.total").value(0));
         enviar(put("/api/periodos"), eu, "{'mesesPessoas':5,'mesesEmpresas':3}").andExpect(status().isOk());
         mvc.perform(get("/api/pessoas?filtro=ATRASADOS").cookie(eu)).andExpect(jsonPath("$.total").value(0));
         agenda(eu, hoje).andExpect(jsonPath("$.tarefas", hasSize(1))).andExpect(jsonPath("$.tarefas[0].responsavel").value("Jorge"));
