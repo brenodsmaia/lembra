@@ -13,10 +13,11 @@ import { useFocusError } from '../components/focusError';
 import { PrivacyLink } from '../components/PrivacyLink';
 import { useToast } from '../components/Toasts';
 
-type DeletionProps = { unsavedImport: boolean; onDeleted: () => void; onUnsure: () => void };
+type DeletionProps = { me: Broker; unsavedImport: boolean; onDeleted: () => void; onUnsure: (unsure: boolean) => void };
 
 /** The deletion step has its own address (/conta?excluir=1), so the phone's Back button leaves only the step. */
-export function AccountScreen({ me, ...deletion }: { me: Broker } & DeletionProps) {
+export function AccountScreen(props: DeletionProps) {
+  const { me } = props;
   const deleting = new URLSearchParams(useLocation().search).get('excluir') === '1';
   const title = useRef<HTMLHeadingElement>(null);
   const deleteButton = useRef<HTMLAnchorElement>(null);
@@ -30,7 +31,7 @@ export function AccountScreen({ me, ...deletion }: { me: Broker } & DeletionProp
   return (
     <Stack spacing={2} sx={{ maxWidth: 640 }}>
       <Typography ref={title} variant="h5" component="h1" tabIndex={-1} sx={{ outline: 'none' }}>{deleting ? 'Excluir minha conta' : 'Minha conta'}</Typography>
-      {deleting ? <DeletionStep {...deletion} /> : (
+      {deleting ? <DeletionStep {...props} /> : (
         <>
           <Card sx={{ p: 2.5 }}>
             <Stack spacing={1.5} sx={{ alignItems: 'flex-start' }}>
@@ -55,7 +56,7 @@ export function AccountScreen({ me, ...deletion }: { me: Broker } & DeletionProp
   );
 }
 
-function DeletionStep({ unsavedImport, onDeleted, onUnsure }: DeletionProps) {
+function DeletionStep({ me, unsavedImport, onDeleted, onUnsure }: DeletionProps) {
   const { state } = useLocation();
   const navigate = useNavigate();
   const showToast = useToast();
@@ -78,12 +79,13 @@ function DeletionStep({ unsavedImport, onDeleted, onUnsure }: DeletionProps) {
     }
     setSending(true);
     try {
-      await api.deleteAccount(password);
+      await api.deleteAccount(me.id, password);
       onDeleted();
       showToast('Sua conta e seus cadastros foram excluídos.');
     } catch (error) {
       const { status, message, fields } = error instanceof ApiError ? error : new ApiError(500, 'Algo deu errado. Tente de novo.');
-      if (status === 0 || status >= 500) onUnsure();
+      if (status === 0 || status >= 500) onUnsure(true);
+      else if (status === 400 || status === 429) onUnsure(false); // the server knows the account
       if (fields.password) setFieldError(fields.password);
       else setFormError(status === 0 ? 'A conexão caiu e não sabemos se a conta foi excluída. Tente de novo para conferir.' : message);
       setSending(false);
@@ -94,6 +96,7 @@ function DeletionStep({ unsavedImport, onDeleted, onUnsure }: DeletionProps) {
   return (
     <Card component="form" ref={form} noValidate onSubmit={submit} sx={{ p: { xs: 2.5, sm: 4 } }}>
       <Stack spacing={2}>
+        <Typography sx={{ overflowWrap: 'anywhere' }}>Conta: {me.email}</Typography>
         <Box>
           <Typography>Serão apagados para sempre:</Typography>
           <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>

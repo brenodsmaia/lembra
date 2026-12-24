@@ -97,11 +97,24 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
   };
   const [deletionUnsure, setDeletionUnsure] = useState(false); // the answer got lost, so the account may already be gone
   const maybeGone = deletionUnsure && !!me.expired;
+  const sessionEnded = () => forgetAccount('Sua sessão terminou. Se a conta ainda existir, você consegue entrar com e-mail e senha.');
   useEffect(() => {
     // "Log in again" on top of the screen would have no way out if the account no longer exists.
-    if (maybeGone) forgetAccount('Sua sessão terminou. Se a conta ainda existir, você consegue entrar com e-mail e senha.');
+    if (maybeGone) sessionEnded();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [maybeGone]);
+  const onDeletionStep = pathname === '/conta' && new URLSearchParams(search).get('excluir') === '1';
+  useEffect(() => { // leaving the step settles the doubt, or a session that expires much later would discard unsaved work
+    if (!deletionUnsure || onDeletionStep) return;
+    let cancelled = false;
+    api.me().then((current) => {
+      if (cancelled) return;
+      if (current) setDeletionUnsure(false);
+      else sessionEnded();
+    }).catch(() => {}); // still in doubt
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deletionUnsure, onDeletionStep]);
 
   return (
     <>
@@ -129,7 +142,7 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
           <Route path="/empresas" element={<ContactListScreen key="companies" kind="companies" openContact={openContact} />} />
           <Route path="/importar" element={null} />
           <Route path="/conta" element={<AccountScreen me={me} unsavedImport={items.length > 0}
-            onDeleted={() => forgetAccount('')} onUnsure={() => setDeletionUnsure(true)} />} />
+            onDeleted={() => forgetAccount('')} onUnsure={setDeletionUnsure} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         {/* Always mounted: switching screens does not interrupt photo reading or erase what was typed. */}

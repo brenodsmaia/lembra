@@ -65,7 +65,8 @@ class RealServerTest {
             assertThat(phone).isNotEqualTo(computer);
             for (String session : new String[] {computer, phone}) assertThat(me(noCookies, session)).isEqualTo(200);
 
-            assertThat(postJson(http, "/api/auth/account/deletion", "{\"password\":\"segredo-123\"}")).isEqualTo(204);
+            String id = http.send(request("/api/auth/me").GET().build(), HttpResponse.BodyHandlers.ofString()).body().replaceAll(".*\"id\":(\\d+).*", "$1");
+            assertThat(postJson(http, "/api/auth/account/deletion", "{\"brokerId\":" + id + ",\"password\":\"segredo-123\"}")).isEqualTo(204);
             assertThat(cookies.getCookieStore().getCookies()).noneMatch(c -> c.getName().equals("SESSION"));
             for (String session : new String[] {computer, phone}) assertThat(me(noCookies, session)).isEqualTo(401);
 

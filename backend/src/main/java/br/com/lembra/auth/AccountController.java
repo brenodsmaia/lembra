@@ -5,7 +5,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -15,14 +17,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** What a logged in broker does with their own account. */
 @RestController
 @RequestMapping("/api/auth/account")
 class AccountController {
-    record DeletionRequest(@NotBlank(message = "Informe sua senha.") String password) {}
+    record DeletionRequest(@NotNull(message = "Recarregue a página e tente de novo.") Long brokerId,
+                           @NotBlank(message = "Informe sua senha.") String password) {}
 
     private final BrokerRepository brokers;
     private final PasswordEncoder passwordEncoder;
@@ -41,11 +43,14 @@ class AccountController {
         this.transaction = transaction;
     }
 
-    /** A wrong password is a 400, because the frontend treats 401 as an expired session. */
+    /**
+     * brokerId is the account the screen was opened for. Another tab may have logged in to a different one since then, and that
+     * one must not be deleted: the answer is 401, which the frontend treats as an expired session. So a wrong password is a 400.
+     */
     @PostMapping("/deletion")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(@AuthenticationPrincipal LoggedInBroker me, @Valid @RequestBody DeletionRequest data, Authentication login,
-                HttpServletRequest req, HttpServletResponse res) {
+    ResponseEntity<Void> delete(@AuthenticationPrincipal LoggedInBroker me, @Valid @RequestBody DeletionRequest data, Authentication login,
+                                HttpServletRequest req, HttpServletResponse res) {
+        if (!data.brokerId.equals(me.id())) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         String address = ClientAddress.of(req);
         throttle.attempt(me.email(), address);
         if (!brokers.findById(me.id()).map(b -> passwordEncoder.matches(data.password, b.passwordHash)).orElse(false))
@@ -59,5 +64,6 @@ class AccountController {
         });
         // Only after the commit: Spring Session deletes in its own transaction, which would wait forever for the one above.
         new SecurityContextLogoutHandler().logout(req, res, login);
+        return ResponseEntity.noContent().build();
     }
 }

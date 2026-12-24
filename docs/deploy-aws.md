@@ -171,7 +171,15 @@ If the update changed the database (it added a file to `backend/src/main/resourc
 
 ## Deleting accounts again after a restore
 
-`restore.sh replace` also brings back the accounts deleted after that backup. Delete them again: their owners asked for it, and the privacy policy promises it. Do this before deleting the previous data, because the accounts to delete are the ones missing from it. Replace `THAT-NAME` (the database shown at the end of the restore) and `ID`:
+`restore.sh replace` also brings back the accounts deleted after that backup. Delete them again: their owners asked for it, and the privacy policy promises it. Do this before deleting the previous data, because the accounts to delete are the ones missing from it.
+
+**Skip these commands, because they would list accounts that must stay, if:**
+
+- the server was lost and this is a new one: its previous database was empty;
+- you restored to recover accounts that had disappeared: they are missing from the previous data too;
+- you restored more than once: the previous data then comes from another backup, not from the site as it was.
+
+**Stop without deleting anything** if the list has more than the few accounts you expect. Replace `THAT-NAME` (the database shown at the end of the restore) and `ID`:
 
     sudo -i
     cd /opt/lembra
@@ -180,7 +188,7 @@ If the update changed the database (it added a file to `backend/src/main/resourc
     docker compose exec db psql -U postgres -d lembra -c 'delete from broker where id = ID'     # once for each; its contacts go too
     rm /root/before.txt
 
-Without the previous data, as when the server is lost, there is no such list. Only accounts deleted since that backup come back, normally one day's worth: delete them when their owners tell you.
+In the cases to skip, no list can be trusted. Only the accounts deleted since that backup come back, normally one day's worth: delete each one when its owner tells you.
 
 ## Changing the secrets
 

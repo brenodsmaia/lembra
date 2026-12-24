@@ -7,6 +7,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useQuery, useQueryClient, type Query } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, ApiError, type Broker } from '../api';
 import { focusTitle } from '../components/focusTitle';
 import { Logo } from '../components/Logo';
@@ -24,6 +25,7 @@ window.addEventListener('hashchange', () => { if (window.location.hash.startsWit
  */
 export function LoginScreen({ me, notice }: { me?: Broker; notice?: string }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [newAccount, setNewAccount] = useState(!me && !!linkCode);
   const [v, setV] = useState({ name: '', email: me?.email ?? '', password: '', inviteCode: linkCode });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -47,6 +49,7 @@ export function LoginScreen({ me, notice }: { me?: Broker; notice?: string }) {
       linkCode = '';
       const otherQueries = { predicate: (q: Query) => q.queryKey[0] !== 'me' };
       if (broker.id !== me?.id) queryClient.removeQueries(otherQueries); // nothing from the previous user stays in memory
+      if (me && broker.id !== me.id) navigate('/', { replace: true }); // the open screen, such as the deletion step, was of the other account
       queryClient.setQueryData(['me'], broker);
       void queryClient.invalidateQueries(otherQueries);
     } catch (error) {

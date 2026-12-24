@@ -35,7 +35,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Testcontainers
 class AccountDeletionTest {
     private static final String URL = "/api/auth/account/deletion";
-    private static final String PASSWORD = "{'password':'segredo-123'}";
+    private static final String PASSWORD = "segredo-123";
 
     @Container
     @ServiceConnection
@@ -51,19 +51,34 @@ class AccountDeletionTest {
     @Test
     void needsLoginCsrfAndTheRightPassword() throws Exception {
         Cookie me = enter("register", "senha@teste.local");
-        send(post(URL), null, PASSWORD).andExpect(status().isUnauthorized());
-        mvc.perform(post(URL).cookie(me).contentType(MediaType.APPLICATION_JSON).content(PASSWORD.replace('\'', '"'))).andExpect(status().isForbidden());
-        send(post(URL), me, "{'password':'errada'}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.fields.password").value("Senha incorreta."));
-        for (String blank : new String[] {"{'password':' '}", "{}"})
+        long id = brokerId("senha@teste.local");
+        send(post(URL), null, deletion(id, PASSWORD)).andExpect(status().isUnauthorized());
+        mvc.perform(post(URL).cookie(me).contentType(MediaType.APPLICATION_JSON).content(deletion(id, PASSWORD).replace('\'', '"'))).andExpect(status().isForbidden());
+        send(post(URL), me, deletion(id, "errada")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.fields.password").value("Senha incorreta."));
+        for (String blank : new String[] {deletion(id, " "), "{'brokerId':" + id + "}"})
             send(post(URL), me, blank).andExpect(status().isBadRequest()).andExpect(jsonPath("$.fields.password").value("Informe sua senha."));
         mvc.perform(get("/api/auth/me").cookie(me)).andExpect(status().isOk());
+    }
+
+    /** Another tab logged in to a different account, so the session is no longer the one of the screen. */
+    @Test
+    void deletesOnlyTheAccountTheScreenWasOpenedFor() throws Exception {
+        enter("register", "aba1@teste.local");
+        Cookie session = enter("register", "aba2@teste.local"); // same password
+        long first = brokerId("aba1@teste.local");
+        long second = brokerId("aba2@teste.local");
+        for (int i = 0; i < 11; i++) send(post(URL), session, deletion(first, PASSWORD)).andExpect(status().isUnauthorized()); // never counts as an attempt
+        send(post(URL), session, "{'password':'" + PASSWORD + "'}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.fields.brokerId").exists());
+        assertThat(sql.sql("select id from broker where id in (?, ?)").params(first, second).query(Long.class).list()).containsExactlyInAnyOrder(first, second);
+        send(post(URL), session, deletion(second, PASSWORD)).andExpect(status().isNoContent());
     }
 
     @Test
     void guessingThePasswordIsBlocked() throws Exception {
         Cookie me = enter("register", "palpite@teste.local");
-        for (int i = 0; i < 10; i++) send(post(URL), me, "{'password':'errada'}").andExpect(status().isBadRequest());
-        send(post(URL), me, PASSWORD).andExpect(status().isTooManyRequests());
+        long id = brokerId("palpite@teste.local");
+        for (int i = 0; i < 10; i++) send(post(URL), me, deletion(id, "errada")).andExpect(status().isBadRequest());
+        send(post(URL), me, deletion(id, PASSWORD)).andExpect(status().isTooManyRequests());
         mvc.perform(get("/api/auth/me").cookie(me)).andExpect(status().isOk());
     }
 
@@ -80,7 +95,7 @@ class AccountDeletionTest {
         for (String table : tables) assertThat(rows(table, leaving)).as(table).isPositive();
         assertThat(sessions(leaving)).isEqualTo(2);
 
-        send(post(URL), computer, PASSWORD).andExpect(status().isNoContent());
+        send(post(URL), computer, deletion(leaving, PASSWORD)).andExpect(status().isNoContent());
 
         for (String table : tables) {
             assertThat(rows(table, leaving)).as(table).isZero();
@@ -100,20 +115,20 @@ class AccountDeletionTest {
     void doesNotDeadlockWithAPhotoBeingCounted() throws Exception {
         Cookie me = enter("register", "foto@teste.local");
         long id = brokerId("foto@teste.local");
-        var deletion = new CompletableFuture<Integer>();
+        var result = new CompletableFuture<Integer>();
         transaction.executeWithoutResult(t -> {
             sql.sql("lock table photo_reading in share row exclusive mode").update();
             Thread.startVirtualThread(() -> {
                 try {
-                    deletion.complete(send(post(URL), me, PASSWORD).andReturn().getResponse().getStatus());
+                    result.complete(send(post(URL), me, deletion(id, PASSWORD)).andReturn().getResponse().getStatus());
                 } catch (Throwable e) {
-                    deletion.completeExceptionally(e);
+                    result.completeExceptionally(e);
                 }
             });
             waitUntilSomeoneIsBlocked();
             countPhoto(id);
         });
-        assertThat(deletion.get(20, TimeUnit.SECONDS)).isEqualTo(204);
+        assertThat(result.get(20, TimeUnit.SECONDS)).isEqualTo(204);
         assertThat(rows("photo_reading", id)).isZero();
     }
 
@@ -122,6 +137,8 @@ class AccountDeletionTest {
         for (String page : new String[] {"/privacidade", "/conta"})
             mvc.perform(get(page)).andExpect(status().isOk()).andExpect(forwardedUrl("/index.html"));
     }
+
+    private static String deletion(long brokerId, String password) { return "{'brokerId':" + brokerId + ",'password':'" + password + "'}"; }
 
     private void waitUntilSomeoneIsBlocked() {
         long limit = System.nanoTime() + Duration.ofSeconds(20).toNanos();
