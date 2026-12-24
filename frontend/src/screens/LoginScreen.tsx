@@ -36,7 +36,7 @@ export function LoginScreen({ me, notice, intro }: { me?: Broker; notice?: strin
   const [inviteRefused, setInviteRefused] = useState(false); // shows the field even if the options did not load
   const needsInvite = options?.inviteRequired || inviteRefused;
   const title = useRef<HTMLElement>(null);
-  // In the history, so the phone's Back button returns to the login. While the options load, trusts what was already open.
+  // In the history, so the phone's Back button returns to the login. "layers" counts the steps over an open contact sheet, for it to close them all. While the options load, trusts what was already open.
   const forgot = !!state?.forgot && options?.emailEnabled !== false;
   const isNewStep = notice !== undefined || !!intro;
   const wasForgot = useRef(false);
@@ -92,7 +92,7 @@ export function LoginScreen({ me, notice, intro }: { me?: Broker; notice?: strin
         <Stack spacing={1}>
           <Button type="submit" variant="contained" size="large" loading={sending} sx={{ minHeight: 44 }}>{newAccount ? 'Criar conta' : 'Entrar'}</Button>
           {!newAccount && options?.emailEnabled && <Button disabled={sending} sx={{ minHeight: 44 }}
-            onClick={() => { setFormError(''); navigate(pathname + search, { state: { ...state, forgot: true } }); }}>Esqueci minha senha</Button>}
+            onClick={() => { setFormError(''); navigate(pathname + search, { state: { ...state, forgot: true, layers: (state?.layers ?? 0) + 1 } }); }}>Esqueci minha senha</Button>}
           {!me && <Button sx={{ minHeight: 44 }} onClick={() => { setNewAccount(!newAccount); setErrors({}); setFormError(''); }}>
             {newAccount ? 'Já tenho conta' : 'Criar uma conta'}
           </Button>}
