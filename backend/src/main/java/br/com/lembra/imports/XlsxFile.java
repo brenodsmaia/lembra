@@ -195,7 +195,7 @@ class XlsxFile {
 
         private String numeric(double value, int style) {
             if (dateStyles.get(style) && DateUtil.isValidExcelDate(value)) return DateUtil.getLocalDateTime(value, dates1904).format(DATE);
-            return new BigDecimal(value).stripTrailingZeros().toPlainString(); // keeps phones from becoming 2.19E+10
+            return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString(); // keeps phones from becoming 2.19E+10
         }
     }
 

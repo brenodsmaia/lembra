@@ -14,6 +14,7 @@ What is left to do, from highest to lowest priority in each block. When an item 
 - [ ] New contact not saved yet: the phone's Back button closes the sheet and discards what was typed, without asking
 - [ ] The phone's Back button leaves the screen instead of closing "Ligar para quem?" (who to call) and "Lembretes" (reminders)
 - [ ] Late at night, in time zones behind Brasília (Manaus, Acre), today's schedule may appear empty
+- [ ] Online, one attacker holding about 1500 slow connections still blocks the site while the attack lasts (it comes back by itself). A limit of connections per address needs a firewall or a service such as Cloudflare in front
 - [ ] The screens have no automated tests
 - [ ] Quick entry froze once in a phone-size test after discarding a list; the cause is unknown and it did not happen again
 - [ ] Names starting with an accent ("Ângela") are listed after the letter Z

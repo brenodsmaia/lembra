@@ -46,7 +46,7 @@ Tests: `cd backend && mvn test` (uses Docker to create a temporary PostgreSQL).
 | Part | Technology | Folder |
 |---|---|---|
 | Screens | React, TypeScript, Material UI | `frontend/src` |
-| Rules and API | Java 21, Spring Boot | `backend/src/main/java/br/com/lembra` |
+| Rules and API | Java 21 (the container runs it on 25), Spring Boot | `backend/src/main/java/br/com/lembra` |
 | Tables | PostgreSQL, Flyway | `backend/src/main/resources/db/migration` |
 
 It is a single backend, split into modules (one package each):

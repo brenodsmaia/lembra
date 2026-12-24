@@ -28,6 +28,7 @@ export type Item = { id: number; row: ImportRow; uncertainty: string; included: 
 type Props = { items: Item[]; setItems: Dispatch<SetStateAction<Item[]>>; visible: boolean };
 
 const PAGE_SIZE = 25;
+const MAX_ROWS = 2000; // same limit as the server
 let nextId = 1;
 const createItem = (row: ImportRow, uncertainty = ''): Item => ({ id: nextId++, row: tidy(row), uncertainty, included: true });
 
@@ -131,6 +132,8 @@ export function ImportScreen({ items, setItems, visible }: Props) {
     setReading('Lendo a planilha.');
     try {
       const { rows, ignoredColumns } = await api.readSpreadsheet(file);
+      if (items.length + rows.length > MAX_ROWS)
+        throw new Error(`A lista aceita até ${MAX_ROWS} cadastros por vez. Importe os que já estão nela e depois envie esta planilha.`);
       setItems((current) => [...current, ...rows.map((l) => createItem(l))]);
       if (ignoredColumns.length) setNotice(`Colunas que o CRM não usa e ficaram de fora: ${ignoredColumns.join(', ')}.`);
     } catch (e) {

@@ -3,11 +3,17 @@
 	admin off
 	servers {
 		protocols h1 h2
+		# Hangs up on whoever sends too slowly. Three minutes are enough for a 10 MB file on a weak mobile connection
+		timeouts {
+			read_header 10s
+			read_body 3m
+			idle 2m
+		}
 	}
 }
 
 {$DOMAIN} {
-	# A little above the app's own limits, so its message is the one people usually see
+	# Above the app's own limit (10 MB per file). The screens check the size before sending; other programs may just lose the connection
 	request_body {
 		max_size 15MB
 	}

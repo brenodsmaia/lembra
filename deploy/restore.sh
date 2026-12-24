@@ -10,19 +10,22 @@ case "$MODE" in test|replace) ;; *) sed -n '2,4p' "$0"; exit 1 ;; esac
 
 sql() { docker compose exec -T db psql -U postgres -qAt -v ON_ERROR_STOP=1 "$@"; }
 
-sql -c "drop database if exists lembra_restore" -c "create database lembra_restore owner lembra"
+drop_copy() { sql -c "drop database if exists lembra_restore"; }
+
+drop_copy
+trap drop_copy EXIT # client data must not stay behind, even if something fails
+sql -c "create database lembra_restore owner lembra"
 docker compose exec -T db pg_restore -U lembra -d lembra_restore --no-owner --exit-on-error < "$FILE"
 echo "Restored. Records in this backup:"
 sql -d lembra_restore -F ': ' -c "select 'brokers', count(*) from broker union all select 'people', count(*) from person union all select 'companies', count(*) from company"
 
 if [ "$MODE" = test ]; then
-	sql -c "drop database lembra_restore"
 	echo "Test finished. The site's data was not touched."
 	exit 0
 fi
 
 OLD="lembra_before_$(date -u +%Y%m%d_%H%M%S)"
-trap 'docker compose start app' EXIT # the site comes back even if something below fails
+trap 'docker compose start app; drop_copy' EXIT # the site comes back even if something below fails
 docker compose stop app
 sql -1 -c "alter database lembra rename to $OLD" -c "alter database lembra_restore rename to lembra" # both or none
 echo "Done. Everyone has to log in again. The previous data is in the database $OLD."

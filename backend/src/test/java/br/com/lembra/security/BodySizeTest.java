@@ -84,7 +84,6 @@ class BodySizeTest {
                 + "'insurer':'" + "ã".repeat(80) + "','plan':'" + text + "'}").replace('\'', '"').replace("P,", phone + ",");
         String full = "{\"rows\":[" + String.join(",", Collections.nCopies(2000, row)) + "]}";
         int size = full.getBytes(StandardCharsets.UTF_8).length;
-        System.out.println("Largest real import: " + size + " bytes");
         assertThat(size).isLessThan(BodySizeFilter.IMPORT_LIMIT * 3 / 4);
         assertThat(post("/api/imports/review", me, BodyPublishers.ofString(full)).statusCode()).isEqualTo(200);
     }

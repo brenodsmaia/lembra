@@ -44,6 +44,7 @@ class SpreadsheetReader {
 
     static final int MAX_ROWS = 2000;
     private static final int MAX_XLS_BYTES = 2_000_000; // 2000 contacts take about 1 million
+    private static final int MAX_CSV_BYTES = 2_000_000; // a file with only separators becomes one empty cell per byte
     private static final int MAX_WAIT_SECONDS = 10;
 
     private final Lock oneAtATime = new ReentrantLock(true); // a file at the limit takes tens of MB, so the server never holds several at once
@@ -171,10 +172,11 @@ class SpreadsheetReader {
         if (type != CellType.NUMERIC) return format.formatCellValue(cell);
         if (DateUtil.isCellDateFormatted(cell))
             return cell.getLocalDateTimeCellValue().format(DateTimeFormatter.ofPattern("dd/MM/uuuu"));
-        return new BigDecimal(cell.getNumericCellValue()).stripTrailingZeros().toPlainString(); // keeps phones from becoming 2.19E+10
+        return BigDecimal.valueOf(cell.getNumericCellValue()).stripTrailingZeros().toPlainString(); // keeps phones from becoming 2.19E+10
     }
 
     private static boolean readCsv(byte[] file, List<ImportRow> target, Set<String> ignored) {
+        if (file.length > MAX_CSV_BYTES) throw XlsxFile.tooLarge();
         String text = decode(file);
         String firstLine = text.lines().findFirst().orElse("");
         char delimiter = ';';

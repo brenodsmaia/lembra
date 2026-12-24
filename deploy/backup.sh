@@ -6,7 +6,7 @@ umask 077 # only root can read the files
 PATH="$PATH:/usr/local/bin:/snap/bin"
 cd "$(dirname "$0")/.."
 
-setting() { sed -n "s/^$1=//p" .env | tail -1 | tr -d '\r'; }
+setting() { sed -n "s/^$1=//p" .env | tail -1 | tr -d '\r\042\047'; } # without quotes
 FOLDER=${BACKUP_FOLDER:-/var/backups/lembra}
 KEEP=7
 FILE="$FOLDER/lembra-$(date -u +%Y%m%d-%H%M%S).dump"
@@ -15,7 +15,7 @@ mkdir -p "$FOLDER"
 trap 'rm -f "$FILE.part"' EXIT
 # Login sessions stay out: a stolen backup must not let anyone in
 docker compose exec -T db pg_dump -U postgres -Fc --exclude-table-data='spring_session*' lembra > "$FILE.part"
-docker compose exec -T db pg_restore --list < "$FILE.part" > /dev/null # refuses a damaged file
+docker compose exec -T db pg_restore -f /dev/null < "$FILE.part" # reads it all, to refuse a damaged file
 mv "$FILE.part" "$FILE"
 ls -1t "$FOLDER"/lembra-*.dump | tail -n +$((KEEP + 1)) | xargs -r rm -f
 echo "Saved $FILE ($(wc -c < "$FILE") bytes)"

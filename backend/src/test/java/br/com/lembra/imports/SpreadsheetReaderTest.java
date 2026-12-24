@@ -62,6 +62,34 @@ class SpreadsheetReaderTest {
         assertThat(row.status()).isEqualTo(Status.CLIENT);
     }
 
+    /** Each separator is an empty cell, so a file of this kind takes much more memory than its size. */
+    @Test
+    void largeCsvIsRejected() {
+        assertThatThrownBy(() -> reader.read(("Nome;Telefone\n" + ";".repeat(2_000_000)).getBytes(StandardCharsets.UTF_8)))
+                .isInstanceOf(RuleException.class).hasMessageContaining("grande demais");
+    }
+
+    @Test
+    void decimalNumbersKeepTheirDigits() throws Exception {
+        for (Workbook workbook : List.of(new XSSFWorkbook(), new HSSFWorkbook())) {
+            try (workbook; var output = new ByteArrayOutputStream()) {
+                var sheet = workbook.createSheet();
+                var headers = sheet.createRow(0);
+                var person = sheet.createRow(1);
+                headers.createCell(0).setCellValue("Nome");
+                headers.createCell(1).setCellValue("Telefone");
+                headers.createCell(2).setCellValue("Plano");
+                person.createCell(0).setCellValue("Ana");
+                person.createCell(1).setCellValue(21900000001d);
+                person.createCell(2).setCellValue(1234.56);
+                workbook.write(output);
+                var row = reader.read(output.toByteArray()).rows().getFirst();
+                assertThat(row.phone()).isEqualTo("21900000001");
+                assertThat(row.plan()).isEqualTo("1234.56");
+            }
+        }
+    }
+
     @Test
     void excelWithRealNumbersAndDates() throws Exception {
         try (var workbook = new XSSFWorkbook(new ByteArrayInputStream(reader.template())); var output = new ByteArrayOutputStream()) {

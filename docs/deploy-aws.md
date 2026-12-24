@@ -85,13 +85,14 @@ Then **EC2** → **Elastic IPs** → **Allocate**, and **Associate** it with the
 
 ## 5. Domain
 
-Buy one (for example at https://registro.br) or use one you already have. In its DNS settings, create a record of type **A**, such as `crm`, pointing to the Elastic IP. Do not create a record of type **AAAA** (IPv6): the limits against abuse rely on seeing the real address of each visitor. Wait until `nslookup crm.yourdomain.com.br` on your computer shows that IP. Continue only after that, or the HTTPS certificate cannot be created.
+Buy one (for example at https://registro.br) or use one you already have. In its DNS settings, create a record of type **A**, such as `crm`, pointing to the Elastic IP. Do not create a record of type **AAAA** (IPv6): the limits against abuse rely on seeing the real address of each visitor. Wait until `nslookup crm.yourdomain.com.br` on your computer shows that IP. This can take a few hours. At registro.br, look for the DNS zone option; you may have to turn on the advanced mode first. Continue only after that, or the HTTPS certificate cannot be created.
 
 ## 6. Install
 
 In **EC2** → select the instance → **Connect** → **Session Manager** → **Connect**. If the button is disabled, wait five minutes and check the role from step 3. A terminal opens in the browser.
 
     sudo -i
+    tmux    # keeps the work going if the terminal closes; to return, run: sudo -i, then tmux attach
 
     # 4 GB of extra memory on disk: building the app needs more than the server has
     fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
@@ -107,10 +108,10 @@ In **EC2** → select the instance → **Connect** → **Session Manager** → *
     openssl rand -hex 24     # run twice: one for DB_PASSWORD, one for INVITE_CODE
     nano .env                # fill in DOMAIN, DB_PASSWORD, INVITE_CODE and BACKUP_BUCKET
 
-In nano, Ctrl+O and Enter save, Ctrl+X closes. Then:
+In nano, Ctrl+O and Enter save, Ctrl+X closes. Do not put quotes around the values. The terminal closes after 20 minutes without typing, even while something runs; `tmux` keeps it going. Then:
 
-    docker compose up -d --build     # ten minutes or more the first time
-    docker compose ps                # the three lines must show "healthy"
+    docker compose up -d --build     # this server is slow at first: it can take half an hour or more
+    docker compose ps                # the three lines must show "healthy"; if one is still "starting", wait a minute
 
 Open `https://your-domain`. Create your account with the invite code. To invite someone else, send them `https://your-domain/#convite=CODE`, which opens the sign-up form with the code filled in. If the page does not open, see [When something goes wrong](#when-something-goes-wrong).
 
@@ -126,12 +127,12 @@ It runs at 3:15 in the morning, Brasília time (the server clock is in UTC). The
 
 1. **CloudWatch** → **All alarms** → **Create alarm** → **Select metric** → **Lembra** → **Metrics with no dimensions** → `BackupDone`. It appears a few minutes after the first backup.
 2. Statistic **Sum**, period **6 hours**, condition **Lower than 1**.
-3. **Additional configuration**: datapoints to alarm **5 out of 5** (30 hours), missing data treatment: **Treat missing data as bad (breaching threshold)**.
+3. **Additional configuration**: datapoints to alarm **5 out of 5** (30 hours), missing data treatment: **Treat missing data as bad (breaching threshold)**. The email may take up to two days.
 4. **Create new topic**, with your email. Then **confirm the subscription in the email you receive**, or no alert will arrive.
 
 ## 8. Test the restore
 
-A backup only counts after it has been restored once. Do it now and then once a month. This uses a temporary database and the site keeps running:
+A backup only counts after it has been restored once. Do it now and then once a month. This uses a temporary database and the site keeps running. `FILE.dump` is the last name in the list shown by `aws s3 ls`:
 
     cd /opt/lembra
     aws s3 ls s3://YOUR-BUCKET/database/
@@ -139,9 +140,9 @@ A backup only counts after it has been restored once. Do it now and then once a 
     sh deploy/restore.sh test /root/test.dump
     rm /root/test.dump
 
-Compare the numbers of people and companies with what the site shows.
+Check that the numbers make sense. They add up the clients of every account, so they only match the site while there is a single account.
 
-To bring a backup back for real, use `replace` instead of `test`. The site stops for about a minute. The previous data stays in a database with the name shown at the end. Once all is well, delete it with `docker compose exec db dropdb -U postgres THAT-NAME`.
+To bring a backup back for real, use `replace` instead of `test`. The site stops for about a minute and may take a few more seconds to answer after the script says "Done". The previous data stays in a database with the name shown at the end. Once all is well, delete it with `docker compose exec db dropdb -U postgres THAT-NAME`.
 
 **If the server is lost**, repeat steps 4 to 6 (pointing the domain to the new address), then copy the latest backup from S3 and use `restore.sh replace`.
 
@@ -154,18 +155,23 @@ To bring a backup back for real, use `replace` instead of `test`. The site stops
     git pull --ff-only
     docker compose pull --ignore-buildable
     docker compose build --pull && docker compose up -d
+    docker compose restart proxy     # otherwise changes in deploy/Caddyfile are ignored
     docker image prune -f
 
 The site is down for about a minute at the end. Ubuntu installs its security fixes by itself, but some only work after a restart: run `reboot` once a month. The site comes back by itself. Do this update at least monthly too, even without new features, because it also brings security fixes for the database and the proxy.
 
 ### Go back to the previous version
 
+    sudo -i
+    cd /opt/lembra
     docker tag lembra-prod-app:previous lembra-prod-app
     docker compose up -d --no-build
 
-If the update changed the database (it added a file to `backend/src/main/resources/db/migration`), also run `restore.sh replace` with the backup made just before the update. Whatever was saved after that backup is lost.
+If the update changed the database (it added a file to `backend/src/main/resources/db/migration`), also run `restore.sh replace` with the backup made just before the update: `ls -lt /var/backups/lembra` shows them, newest first. Whatever was saved after that backup is lost.
 
 ## Changing the secrets
+
+Run these, and the ones in the next section, after `sudo -i` and `cd /opt/lembra`.
 
 - `INVITE_CODE`: edit `.env` and run `docker compose up -d`. Existing accounts are not affected.
 - `DB_PASSWORD`: run `docker compose exec db psql -U postgres -c '\password lembra'`, type the new password, put the same one in `.env` and run `docker compose up -d`.

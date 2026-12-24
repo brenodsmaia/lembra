@@ -30,6 +30,9 @@ server:
     secure: ${SECURE_COOKIE:false} # set to true in production, with HTTPS
   compression.enabled: true
   tomcat:
+    connection-timeout: 20s # how long to wait for a visitor who stops sending
+    keep-alive-timeout: 3m # longer than the proxy keeps idle connections, so it never reuses one that was just closed
+    max-connections: 1500 # each one takes memory; with 2500 slow ones the server ran out
     max-swallow-size: 15MB # receives the rest of a rejected file, so the browser can read the message
     max-http-form-post-size: 16KB # no screen sends this kind of form; JSON is limited in BodySizeFilter
 

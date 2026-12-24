@@ -13,6 +13,8 @@ import { Logo } from '../components/Logo';
 // An invite link (/#convite=CODE) fills in the code. What comes after # never reaches the server, and it leaves the address right away.
 let linkCode = new URLSearchParams(window.location.hash.slice(1)).get('convite') ?? '';
 if (linkCode) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+// The same link opened in a tab that already shows Lembra does not load the page again by itself.
+window.addEventListener('hashchange', () => { if (window.location.hash.startsWith('#convite=')) window.location.reload(); });
 
 /** With "me", the session expired and the user only has to confirm the password. */
 export function LoginScreen({ me }: { me?: Broker }) {
