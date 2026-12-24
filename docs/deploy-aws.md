@@ -1,0 +1,187 @@
+# Put Lembra online on AWS
+
+One small server in São Paulo runs everything: the site with HTTPS, the app and the database. A copy of the database goes to a private storage area (S3) every day. Set aside about two hours for the first time.
+
+**Before you start**
+
+- Only you can do these steps: they create an account in your name, with your card, and passwords that nobody else should see. Do not paste passwords, codes or the `.env` file in chats, emails or GitHub (this repository is public).
+- **Use only made-up clients online for now.** Real client data needs a privacy policy and account deletion first (LGPD, the Brazilian data protection law). See [BACKLOG.md](../BACKLOG.md).
+- **There is no password recovery yet.** Whoever forgets the password loses access to the account, so keep it in a password manager.
+- AWS changes its screens often. If a name here is different, look for the closest one.
+
+## What it costs
+
+Estimates in US dollars per month, before taxes. **Confirm them in the [AWS calculator](https://calculator.aws/)** with the region São Paulo.
+
+| Item | Estimate |
+|---|---|
+| Server `t3.small` (2 GB of memory), about 0.034 per hour | 25 |
+| 30 GB `gp3` disk | 5 |
+| Public address (IPv4), 0.005 per hour | 4 |
+| Backups in S3, email alerts | less than 1 |
+| **Total** | **about 35** |
+
+Server and disk prices were checked in AWS's public price list on 2026-12-23.
+
+The domain is separate. New accounts get credits that cover the first months. When AWS asks, know the difference: on the *free plan* the account is **closed** when the credits or the six months run out, taking the site down; on the *paid plan* you start paying instead. See the [Free Tier FAQ](https://aws.amazon.com/free/faqs/).
+
+## 1. Account and spending alert
+
+1. Create the account at https://aws.amazon.com and turn on two-step login (MFA) for it: account name at the top right → **Security credentials** → **Assign MFA device**.
+2. **Billing and Cost Management** → **Budgets** → **Create budget** → **Use a template** → **Monthly cost budget**. Put 45 dollars and your email. This only warns; it does not block spending.
+3. At the top right, choose the region **South America (São Paulo) sa-east-1**. Check it before each step below.
+
+## 2. Storage for the backups
+
+**S3** → **Create bucket**:
+
+- Name: something unique, such as `lembra-backup-` plus random letters. Write it down.
+- **Block all public access**: keep it on.
+- **Bucket Versioning**: enable, so an overwritten backup can be recovered.
+- Encryption: keep the default (SSE-S3).
+
+Then open the bucket → **Management** → **Create lifecycle rule**, applied to all objects: expire current versions after **35** days and permanently delete noncurrent versions after **7** days.
+
+## 3. Permissions for the server
+
+The server gets a role instead of keys, so there is no AWS password stored in it. It can add and read backups, but not delete them.
+
+1. **IAM** → **Policies** → **Create policy** → **JSON**. Paste this with your bucket name in both places, and name it `lembra-server`:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::YOUR-BUCKET" },
+       { "Effect": "Allow", "Action": ["s3:PutObject", "s3:GetObject"], "Resource": "arn:aws:s3:::YOUR-BUCKET/database/*" },
+       { "Effect": "Allow", "Action": "cloudwatch:PutMetricData", "Resource": "*",
+         "Condition": { "StringEquals": { "cloudwatch:namespace": "Lembra" } } }
+     ]
+   }
+   ```
+
+2. **IAM** → **Roles** → **Create role** → **AWS service** → **EC2**. Select `lembra-server` and `AmazonSSMManagedInstanceCore` (it lets you open a terminal through the AWS site). Name the role `lembra-server`.
+
+## 4. The server
+
+**EC2** → **Launch instance**:
+
+| Field | Value |
+|---|---|
+| Name | `lembra` |
+| System image | Ubuntu Server 24.04 LTS, 64-bit (x86) |
+| Instance type | `t3.small` |
+| Key pair | Proceed without a key pair |
+| Security group | New, with only **HTTPS from anywhere** and **HTTP from anywhere**. **Remove SSH (port 22).** |
+| Storage | 30 GB `gp3`; in the advanced view, **Encrypted: yes** |
+| Advanced → IAM instance profile | `lembra-server` |
+| Advanced → Metadata version | V2 only (token required) |
+| Advanced → Metadata response hop limit | **1** |
+| Advanced → Credit specification | Standard (slows down under heavy use instead of charging extra) |
+
+A hop limit of 1 keeps the containers from using the server's permissions: if someone broke into the app, they still could not reach the backups. AWS suggests 2 for containers, but here only the server itself runs the backup.
+
+Then **EC2** → **Elastic IPs** → **Allocate**, and **Associate** it with the instance. Without this the address changes whenever the server stops.
+
+## 5. Domain
+
+Buy one (for example at https://registro.br) or use one you already have. In its DNS settings, create a record of type **A**, such as `crm`, pointing to the Elastic IP. Do not create a record of type **AAAA** (IPv6): the limits against abuse rely on seeing the real address of each visitor. Wait until `nslookup crm.yourdomain.com.br` on your computer shows that IP. Continue only after that, or the HTTPS certificate cannot be created.
+
+## 6. Install
+
+In **EC2** → select the instance → **Connect** → **Session Manager** → **Connect**. If the button is disabled, wait five minutes and check the role from step 3. A terminal opens in the browser.
+
+    sudo -i
+
+    # 4 GB of extra memory on disk: building the app needs more than the server has
+    fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+    echo '/swapfile none swap sw 0 0' >> /etc/fstab
+
+    apt-get update && apt-get -y upgrade
+    apt-get -y install docker.io docker-compose-v2 docker-buildx git
+    snap install aws-cli --classic
+
+    git clone https://github.com/brenodsmaia/lembra.git /opt/lembra
+    cd /opt/lembra
+    cp deploy/env.example .env && chmod 600 .env
+    openssl rand -hex 24     # run twice: one for DB_PASSWORD, one for INVITE_CODE
+    nano .env                # fill in DOMAIN, DB_PASSWORD, INVITE_CODE and BACKUP_BUCKET
+
+In nano, Ctrl+O and Enter save, Ctrl+X closes. Then:
+
+    docker compose up -d --build     # ten minutes or more the first time
+    docker compose ps                # the three lines must show "healthy"
+
+Open `https://your-domain`. Create your account with the invite code. To invite someone else, send them `https://your-domain/#convite=CODE`, which opens the sign-up form with the code filled in. If the page does not open, see [When something goes wrong](#when-something-goes-wrong).
+
+## 7. Daily backup and its alarm
+
+    cd /opt/lembra
+    sh deploy/backup.sh              # must end with "Copied to s3://..."
+    echo '15 6 * * * root sh /opt/lembra/deploy/backup.sh 2>&1 | logger -t lembra-backup' > /etc/cron.d/lembra-backup
+
+It runs at 3:15 in the morning, Brasília time (the server clock is in UTC). The last 7 stay on the server and 35 days stay in S3, both encrypted by AWS. Login sessions are left out.
+
+**The alarm** emails you when a day goes by without a backup, whatever the reason, including the server being off:
+
+1. **CloudWatch** → **All alarms** → **Create alarm** → **Select metric** → **Lembra** → **Metrics with no dimensions** → `BackupDone`. It appears a few minutes after the first backup.
+2. Statistic **Sum**, period **6 hours**, condition **Lower than 1**.
+3. **Additional configuration**: datapoints to alarm **5 out of 5** (30 hours), missing data treatment: **Treat missing data as bad (breaching threshold)**.
+4. **Create new topic**, with your email. Then **confirm the subscription in the email you receive**, or no alert will arrive.
+
+## 8. Test the restore
+
+A backup only counts after it has been restored once. Do it now and then once a month. This uses a temporary database and the site keeps running:
+
+    cd /opt/lembra
+    aws s3 ls s3://YOUR-BUCKET/database/
+    aws s3 cp s3://YOUR-BUCKET/database/FILE.dump /root/test.dump
+    sh deploy/restore.sh test /root/test.dump
+    rm /root/test.dump
+
+Compare the numbers of people and companies with what the site shows.
+
+To bring a backup back for real, use `replace` instead of `test`. The site stops for about a minute. The previous data stays in a database with the name shown at the end. Once all is well, delete it with `docker compose exec db dropdb -U postgres THAT-NAME`.
+
+**If the server is lost**, repeat steps 4 to 6 (pointing the domain to the new address), then copy the latest backup from S3 and use `restore.sh replace`.
+
+## Update
+
+    sudo -i
+    cd /opt/lembra
+    sh deploy/backup.sh
+    docker tag lembra-prod-app lembra-prod-app:previous
+    git pull --ff-only
+    docker compose pull --ignore-buildable
+    docker compose build --pull && docker compose up -d
+    docker image prune -f
+
+The site is down for about a minute at the end. Ubuntu installs its security fixes by itself, but some only work after a restart: run `reboot` once a month. The site comes back by itself. Do this update at least monthly too, even without new features, because it also brings security fixes for the database and the proxy.
+
+### Go back to the previous version
+
+    docker tag lembra-prod-app:previous lembra-prod-app
+    docker compose up -d --no-build
+
+If the update changed the database (it added a file to `backend/src/main/resources/db/migration`), also run `restore.sh replace` with the backup made just before the update. Whatever was saved after that backup is lost.
+
+## Changing the secrets
+
+- `INVITE_CODE`: edit `.env` and run `docker compose up -d`. Existing accounts are not affected.
+- `DB_PASSWORD`: run `docker compose exec db psql -U postgres -c '\password lembra'`, type the new password, put the same one in `.env` and run `docker compose up -d`.
+
+## When something goes wrong
+
+| Symptom | What to do |
+|---|---|
+| The page does not open | `docker compose ps`, then `docker compose logs --tail 50 proxy`. The usual causes are the domain not pointing to the Elastic IP, or ports 80 and 443 closed in the security group. |
+| "O Lembra está fora do ar" | `docker compose logs --tail 50 app` |
+| "required variable ... is missing" | A line is empty in `.env` |
+| Backup email | `journalctl -t lembra-backup --since '2 days ago'`, then `sh deploy/backup.sh` to see the error |
+| Disk full | `df -h`, then `docker builder prune -f` |
+
+**Never** run `docker compose down -v` on the server: `-v` deletes the database. Never use `docker compose -f compose.yaml` there either, because that is the setup for a home network, without HTTPS.
+
+## Turning everything off
+
+To stop paying: terminate the instance, **release the Elastic IP** (it is charged even when unused), empty and delete the bucket, and check **Billing** the following month.

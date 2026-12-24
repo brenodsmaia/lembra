@@ -135,8 +135,9 @@ export function ImportScreen({ items, setItems, visible }: Props) {
       if (ignoredColumns.length) setNotice(`Colunas que o CRM não usa e ficaram de fora: ${ignoredColumns.join(', ')}.`);
     } catch (e) {
       setError(message(e));
+    } finally {
+      setReading('');
     }
-    setReading('');
   }
 
   async function save() {
@@ -149,7 +150,7 @@ export function ImportScreen({ items, setItems, visible }: Props) {
         setItems((current) => current.filter((i) => !ids.has(i.id)));
         setPage(0);
         showToast(saved === 1 ? '1 cadastro importado.' : `${saved} cadastros importados.`);
-        await reload();
+        void reload(); // not awaited: if the connection drops now, the button would stay loading
       } else {
         const byId = new Map(chosen.map((i, n) => [i.id, reviews[n]]));
         setItems((current) => current.map((i) => ({ ...i, review: byId.get(i.id) ?? i.review })));
@@ -157,8 +158,9 @@ export function ImportScreen({ items, setItems, visible }: Props) {
     } catch (e) {
       setError(message(e));
       reviewAgain(); // if the connection dropped after saving, the contacts show up as duplicates
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   }
 
   const update = (id: number, part: Partial<Item>) => setItems((current) => current.map((i) => (i.id === id ? { ...i, ...part } : i)));
@@ -282,8 +284,9 @@ function QuickEntry({ onAdd, onClose }: { onAdd: (l: ImportRow) => void; onClose
       } catch (error) {
         setErrors({ name: message(error) });
         focusError();
+      } finally {
+        setSending(false);
       }
-      setSending(false);
     }}>
       <Typography variant="h6" component="h2" sx={{ mb: 2 }}>Digitação rápida</Typography>
       <ImportRowFields row={row} errors={errors} onChange={(l) => {

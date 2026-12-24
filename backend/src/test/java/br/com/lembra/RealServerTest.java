@@ -49,17 +49,20 @@ class RealServerTest {
         }
     }
 
-    /** Sends the whole file before reading the response, as browsers do. Java's HttpClient reads while sending and would hide the cut. */
+    /**
+     * Sends the whole file before reading the response, as browsers do. Java's HttpClient reads while sending and would hide the cut.
+     * The size is over the 10 MB limit and under max-swallow-size (15 MB): above that the server hangs up without a readable message.
+     */
     private String sendFile() throws Exception {
         String headers = "POST /api/imports/spreadsheet HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: multipart/form-data; boundary=x\r\n"
                 + "X-XSRF-TOKEN: " + csrf() + "\r\nCookie: " + cookies.getCookieStore().getCookies().stream()
                         .map(c -> c.getName() + "=" + c.getValue()).collect(Collectors.joining("; "))
-                + "\r\nContent-Length: 25000000\r\n\r\n";
+                + "\r\nContent-Length: 14000000\r\n\r\n";
         byte[] start = "--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.xlsx\"\r\n\r\n".getBytes();
         try (var connection = new Socket("localhost", port)) {
             connection.setSoTimeout(20_000);
             connection.getOutputStream().write(headers.getBytes());
-            connection.getOutputStream().write(Arrays.copyOf(start, 25_000_000));
+            connection.getOutputStream().write(Arrays.copyOf(start, 14_000_000));
             return new String(connection.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         }
     }

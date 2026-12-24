@@ -13,21 +13,38 @@ spring:
     timeout: 7d
     jdbc.initialize-schema: never
   threads.virtual.enabled: true
+  jackson.factory.constraints.read.max-token-count: 100000 # a full import has 64 thousand; stops small JSON that becomes huge in memory
   servlet.multipart:
     max-file-size: 10MB
     max-request-size: 11MB
 
 server:
   port: ${PORT:8080}
+  # Production: "native", so the visitor's address and HTTPS come from the proxy. Tomcat only believes private addresses (the proxy's network).
+  # Locally: "none", or anyone could invent an address. Never use "framework": it believes everyone.
+  forward-headers-strategy: ${FORWARD_HEADERS:none}
   servlet.session.cookie:
     http-only: true
     same-site: lax
     max-age: 7d
     secure: ${SECURE_COOKIE:false} # set to true in production, with HTTPS
   compression.enabled: true
-  tomcat.max-swallow-size: 100MB # receives the rest of a rejected file, so the browser can read the message
+  tomcat:
+    max-swallow-size: 15MB # receives the rest of a rejected file, so the browser can read the message
+    max-http-form-post-size: 16KB # no screen sends this kind of form; JSON is limited in BodySizeFilter
 
-management.endpoints.web.exposure.include: health
+management.endpoints.web:
+  exposure.include: health
+  discovery.enabled: false
+
+# Limits against abuse. Each one counts for 15 minutes; the reasons are in LoginThrottle and SignUpGate.
+lembra.login:
+  attempts-per-email-and-address: 10
+  attempts-per-address: 100
+  attempts-per-email: 100
+lembra.sign-up:
+  invite-code: ${INVITE_CODE:} # empty = anyone can create an account
+  attempts-per-address: 20
 
 # Photo reading with AI (imports module). Without a key, the photo option stays off.
 lembra.photo:
@@ -35,3 +52,4 @@ lembra.photo:
   model: ${AI_MODEL:claude-opus-5-6}
   url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com}
   daily-limit: ${PHOTOS_PER_DAY:40} # per broker, to control cost
+  total-daily-limit: ${PHOTOS_PER_DAY_TOTAL:200} # all brokers together

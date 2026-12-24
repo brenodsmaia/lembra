@@ -65,7 +65,7 @@ class ApiTest {
         mvc.perform(get("/api/auth/me").cookie(me)).andExpect(status().isUnauthorized());
         for (int i = 0; i < 10; i++)
             send(post("/api/auth/login"), null, "{'email':'login@teste.local','password':'errada'}").andExpect(status().isBadRequest());
-        send(post("/api/auth/login"), null, "{'email':'login@teste.local','password':'segredo-123'}").andExpect(status().isBadRequest());
+        send(post("/api/auth/login"), null, "{'email':'login@teste.local','password':'segredo-123'}").andExpect(status().isTooManyRequests());
     }
 
     /** The session user is also a Principal, whose getName() is the id. The screen needs the broker's real name. */

@@ -9,7 +9,6 @@ import br.com.lembra.common.Texts;
 import br.com.lembra.reminders.ReminderService;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,7 +46,7 @@ class CompanyController {
                                      @RequestParam(defaultValue = "0") int page) {
         int months = reminders.ofBroker(me.id()).companyMonths();
         var result = companies.search(me.id(), search, search.matches(".*\\d.*") ? Texts.cnpj(search) : "", Texts.searchDigits(search), filter.statuses(), filter.lastContactBefore(months),
-                PageRequest.of(Math.max(page, 0), PageResult.SIZE));
+                PageResult.request(page));
         return PageResult.from(result, c -> toResponse(c, months));
     }
 

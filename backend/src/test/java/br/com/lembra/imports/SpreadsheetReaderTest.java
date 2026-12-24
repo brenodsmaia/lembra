@@ -10,8 +10,21 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.poifs.crypt.Decryptor;
+import org.apache.poi.poifs.crypt.EncryptionInfo;
+import org.apache.poi.poifs.crypt.EncryptionMode;
+import org.apache.poi.poifs.filesystem.POIFSFileSystem;
+import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ByteArrayResource;
 
 class SpreadsheetReaderTest {
     private final SpreadsheetReader reader = new SpreadsheetReader();
@@ -82,22 +95,139 @@ class SpreadsheetReaderTest {
         assertThatThrownBy(() -> reader.read(reader.template())).isInstanceOf(RuleException.class).hasMessageContaining("nenhum cadastro");
     }
 
-    /** A few KB that become hundreds of MB would take the server down by running out of memory. */
-    @Test
-    void zipBombIsRejectedBeforeOpening() throws Exception {
+    /** The template with one of its files replaced, repeating a piece of XML. */
+    private byte[] tampered(String entry, String start, String piece, int times, String end) throws Exception {
         var output = new ByteArrayOutputStream();
-        try (var original = new java.util.zip.ZipInputStream(new ByteArrayInputStream(reader.template())); var zip = new java.util.zip.ZipOutputStream(output)) {
-            for (var entry = original.getNextEntry(); entry != null; entry = original.getNextEntry()) {
-                zip.putNextEntry(new java.util.zip.ZipEntry(entry.getName()));
+        try (var original = new ZipInputStream(new ByteArrayInputStream(reader.template())); var zip = new ZipOutputStream(output)) {
+            for (var e = original.getNextEntry(); e != null; e = original.getNextEntry()) {
+                if (e.getName().equals(entry)) continue;
+                zip.putNextEntry(new ZipEntry(e.getName()));
                 original.transferTo(zip);
             }
-            zip.putNextEntry(new java.util.zip.ZipEntry("xl/media/filler.xml"));
-            byte[] chunk = new byte[1_000_000];
-            new java.util.Random(1).nextBytes(chunk); // varied enough to get past POI's own protection
-            java.util.Arrays.fill(chunk, 20_000, chunk.length, (byte) 'a');
-            for (int i = 0; i < 60; i++) zip.write(chunk);
+            zip.putNextEntry(new ZipEntry(entry));
+            zip.write(start.getBytes());
+            byte[] pieces = piece.repeat(1000).getBytes();
+            for (int i = 0; i < times / 1000; i++) zip.write(pieces);
+            zip.write(end.getBytes());
         }
-        assertThatThrownBy(() -> reader.read(output.toByteArray())).isInstanceOf(RuleException.class).hasMessageContaining("grande demais");
+        return output.toByteArray();
+    }
+
+    /** A few KB that become hundreds of MB would take the server down by running out of memory. */
+    @Test
+    void zipBombIsRejected() throws Exception {
+        byte[] file = tampered("xl/media/filler.xml", "", "aaaaaaaaaa", 6_000_000, "");
+        assertThatThrownBy(() -> reader.read(file)).isInstanceOf(RuleException.class).hasMessageContaining("grande demais");
+    }
+
+    /** Files under the size limit, but with millions of tiny pieces. Only the text of the cells may take memory, never the pieces. */
+    @Test
+    void millionsOfTinyPiecesTakeLittleMemory() throws Exception {
+        String sheet = "xl/worksheets/sheet1.xml", ns = " xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"";
+        String headers = "<worksheet" + ns + "><sheetData><row><c t=\"inlineStr\"><is><t>Nome</t></is></c><c t=\"inlineStr\"><is><t>Telefone</t></is></c></row>";
+        var files = List.of(
+                tampered(sheet, headers + "<row>", "<c/>", 4_500_000, "</row></sheetData></worksheet>"),
+                tampered(sheet, headers, "<row/>", 3_000_000, "</sheetData></worksheet>"),
+                tampered("xl/styles.xml", "<styleSheet" + ns + "><cellXfs>", "<xf/>", 3_500_000, "</cellXfs></styleSheet>"),
+                tampered("docProps/core.xml", "<a>", "<a/>", 4_500_000, "</a>"),
+                tampered("xl/sharedStrings.xml", "<sst" + ns + ">", "<si/>", 3_500_000, "</sst>"),
+                tampered(sheet, "", "<a>", 6_000_000, ""));
+        for (byte[] file : files) {
+            assertThat(file.length).isLessThan(200_000);
+            var threads = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+            long before = threads.getCurrentThreadAllocatedBytes();
+            assertThatThrownBy(() -> reader.read(file)).isInstanceOf(RuleException.class);
+            assertThat(threads.getCurrentThreadAllocatedBytes() - before).isLessThan(300_000_000); // everything ever allocated; most is freed on the way
+        }
+    }
+
+    @Test
+    void waitingForAnotherSpreadsheetHasALimit() throws Exception {
+        var started = new CountDownLatch(1);
+        var finish = new CountDownLatch(1);
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            threads.submit(() -> reader.read(() -> {
+                started.countDown();
+                try { finish.await(); } catch (InterruptedException e) { throw new java.io.IOException(e); }
+                return new ByteArrayInputStream(new byte[0]);
+            }));
+            started.await();
+            try {
+                assertThatThrownBy(() -> reader.read(new ByteArrayResource("Nome;Telefone\nAna;21900000001\n".getBytes())))
+                        .isInstanceOf(RuleException.class).hasMessageContaining("Há outras planilhas");
+            } finally {
+                finish.countDown();
+            }
+        }
+        assertThat(reader.read(new ByteArrayResource("Nome;Telefone\nAna;21900000001\n".getBytes())).rows()).hasSize(1);
+    }
+
+    /** The same workbook in both formats must give the same result. */
+    @Test
+    void oldAndNewExcelFormatsReadTheSame() throws Exception {
+        for (Workbook workbook : List.of(new XSSFWorkbook(), new HSSFWorkbook())) {
+            try (workbook; var output = new ByteArrayOutputStream()) {
+                var date = workbook.createCellStyle();
+                date.setDataFormat(workbook.createDataFormat().getFormat("dd\\/mm\\/yyyy;@"));
+                var bold = workbook.createFont();
+                bold.setBold(true);
+                var sheet = workbook.createSheet("Clientes");
+                sheet.createRow(0).createCell(0).setCellValue("Minha carteira");
+                String[] headers = {"Telefone", "Vigência", "Nome", "Plano", "Operadora"};
+                var titles = sheet.createRow(2);
+                for (int i = 0; i < headers.length; i++) titles.createCell(i + 1).setCellValue(headers[i]);
+                var row = sheet.createRow(5);
+                row.createCell(1).setCellValue(2.1900000001e10);
+                var plan = row.createCell(2);
+                plan.setCellValue(LocalDate.of(2025, 1, 9));
+                plan.setCellStyle(date);
+                var name = workbook.getCreationHelper().createRichTextString("João & Filhos");
+                name.applyFont(0, 4, bold);
+                row.createCell(3).setCellValue(name);
+                row.createCell(4).setCellFormula("CONCATENATE(\"Ou\",\"ro\")");
+                row.createCell(5).setCellFormula("1+1");
+                workbook.getCreationHelper().createFormulaEvaluator().evaluateAll();
+                var other = workbook.createSheet("Empresas");
+                var otherTitles = other.createRow(0);
+                otherTitles.createCell(0).setCellValue("Empresa");
+                otherTitles.createCell(1).setCellValue("CNPJ");
+                var company = other.createRow(1);
+                company.createCell(0).setCellValue("Loja");
+                company.createCell(1).setCellValue("11.222.333/0001-81");
+                workbook.write(output);
+
+                var rows = reader.read(output.toByteArray()).rows();
+                assertThat(rows).hasSize(2);
+                assertThat(rows.get(0).name()).isEqualTo("João & Filhos");
+                assertThat(rows.get(0).phone()).isEqualTo("21900000001");
+                assertThat(rows.get(0).planDate()).isEqualTo("09/01/2025");
+                assertThat(rows.get(0).plan()).isEqualTo("Ouro");
+                assertThat(rows.get(0).insurer()).isEqualTo("2");
+                assertThat(rows.get(1).cnpj()).isEqualTo("11.222.333/0001-81");
+            }
+        }
+    }
+
+    @Test
+    void largeOldExcelFileIsRejected() {
+        byte[] file = new byte[2_000_001];
+        file[0] = (byte) 0xD0;
+        file[1] = (byte) 0xCF;
+        assertThatThrownBy(() -> reader.read(file)).isInstanceOf(RuleException.class).hasMessageContaining("salve como .xlsx");
+    }
+
+    /** An .xlsx with Excel's default password looks like an .xls. Opening it would skip the size limits. */
+    @Test
+    void encryptedExcelIsRejected() throws Exception {
+        var info = new EncryptionInfo(EncryptionMode.agile);
+        info.getEncryptor().confirmPassword(Decryptor.DEFAULT_PASSWORD);
+        try (var container = new POIFSFileSystem(); var output = new ByteArrayOutputStream()) {
+            try (var encrypted = info.getEncryptor().getDataStream(container)) {
+                encrypted.write(reader.template());
+            }
+            container.writeFilesystem(output);
+            assertThatThrownBy(() -> reader.read(output.toByteArray())).isInstanceOf(RuleException.class).hasMessageContaining("senha");
+        }
     }
 
     @Test

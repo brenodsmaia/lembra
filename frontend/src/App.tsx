@@ -67,6 +67,7 @@ function Shell({ me }: { me: Broker }) {
       await api.logout();
       await queryClient.fetchQuery({ queryKey: ['me'], queryFn: api.me }); // back to login, with a new protection cookie
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
+      showToast('Você saiu.'); // replaces a message that may still show a client's name
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Não foi possível sair.');
     }

@@ -5,26 +5,36 @@ import Card from '@mui/material/Card';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { useQueryClient, type Query } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type Query } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, ApiError, type Broker } from '../api';
 import { Logo } from '../components/Logo';
 
+// An invite link (/#convite=CODE) fills in the code. What comes after # never reaches the server, and it leaves the address right away.
+let linkCode = new URLSearchParams(window.location.hash.slice(1)).get('convite') ?? '';
+if (linkCode) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+
 /** With "me", the session expired and the user only has to confirm the password. */
 export function LoginScreen({ me }: { me?: Broker }) {
   const queryClient = useQueryClient();
-  const [newAccount, setNewAccount] = useState(false);
-  const [v, setV] = useState({ name: '', email: me?.email ?? '', password: '' });
+  const [newAccount, setNewAccount] = useState(!me && !!linkCode);
+  const [v, setV] = useState({ name: '', email: me?.email ?? '', password: '', inviteCode: linkCode });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const [sending, setSending] = useState(false);
+  const { data: options } = useQuery({ queryKey: ['authOptions'], queryFn: api.authOptions, enabled: !me });
+  const [inviteRefused, setInviteRefused] = useState(false); // shows the field even if the options did not load
+  const needsInvite = options?.inviteRequired || inviteRefused;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setSending(true);
     setFormError('');
     try {
-      const broker = await (newAccount ? api.register(v) : api.login(v));
+      const broker = await (newAccount
+        ? api.register({ name: v.name, email: v.email, password: v.password, ...(needsInvite && { inviteCode: v.inviteCode.trim() }) })
+        : api.login({ email: v.email, password: v.password }));
+      linkCode = '';
       const otherQueries = { predicate: (q: Query) => q.queryKey[0] !== 'me' };
       if (broker.id !== me?.id) queryClient.removeQueries(otherQueries); // nothing from the previous user stays in memory
       queryClient.setQueryData(['me'], broker);
@@ -32,6 +42,7 @@ export function LoginScreen({ me }: { me?: Broker }) {
     } catch (error) {
       const fields = error instanceof ApiError ? error.fields : {};
       setErrors(fields);
+      if (fields.inviteCode) setInviteRefused(true);
       if (!Object.keys(fields).length) setFormError(error instanceof Error ? error.message : 'Não foi possível entrar.');
       setSending(false);
     }
@@ -56,8 +67,11 @@ export function LoginScreen({ me }: { me?: Broker }) {
           {field('email', 'E-mail', { type: 'email', autoComplete: 'email' })}
           {field('password', 'Senha', { type: 'password', autoComplete: newAccount ? 'new-password' : 'current-password',
             ...(newAccount && !errors.password && { helperText: 'Use pelo menos 8 caracteres.' }) })}
-          <Button type="submit" variant="contained" size="large" loading={sending}>{newAccount ? 'Criar conta' : 'Entrar'}</Button>
-          {!me && <Button onClick={() => { setNewAccount(!newAccount); setErrors({}); setFormError(''); }}>
+          {newAccount && needsInvite && field('inviteCode', 'Código de convite', { autoComplete: 'off',
+            slotProps: { htmlInput: { autoCapitalize: 'none', spellCheck: false } },
+            ...(!errors.inviteCode && { helperText: 'Peça o código a quem convidou você.' }) })}
+          <Button type="submit" variant="contained" size="large" loading={sending} sx={{ minHeight: 44 }}>{newAccount ? 'Criar conta' : 'Entrar'}</Button>
+          {!me && <Button sx={{ minHeight: 44 }} onClick={() => { setNewAccount(!newAccount); setErrors({}); setFormError(''); }}>
             {newAccount ? 'Já tenho conta' : 'Criar uma conta'}
           </Button>}
         </Stack>

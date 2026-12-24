@@ -1,0 +1,4 @@
+# These files run inside Linux, which does not accept Windows line endings
+*.sh text eol=lf
+deploy/** text eol=lf
+Dockerfile text eol=lf

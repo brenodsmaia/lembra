@@ -4,12 +4,9 @@ What is left to do, from highest to lowest priority in each block. When an item 
 
 ## Before opening to other brokers
 
-- [ ] Hosting with HTTPS
-- [ ] Automatic database backups, with a restore test
+- [ ] Create the AWS account and put Lembra online, following [docs/deploy-aws.md](docs/deploy-aws.md), including the first restore test there
 - [ ] Password recovery and email confirmation (needs an email service)
 - [ ] LGPD (Brazilian data protection law): privacy policy and account deletion
-
-- [ ] Attempt limit per internet address (IP) and maximum request size
 - [ ] Check the name Lembra at INPI (trademark office) and registro.br (domain registry)
 
 ## Known problems
@@ -52,6 +49,7 @@ Proposed by an agent playing the role of a broker. They are hypotheses, to be co
 
 ## Done
 
+- [x] Ready for the internet: HTTPS, invite code, limits against abuse, daily backups and a restore script
 - [x] Daily schedule, calendar, configurable intervals and birthdays
 - [x] People and Companies separated, with one account per broker
 - [x] Import by spreadsheet and quick typing, with review

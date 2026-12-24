@@ -33,30 +33,39 @@ class AuthController {
     record SignUpRequest(
             @NotBlank(message = "Informe seu nome.") @Size(max = 120, message = "Use até 120 caracteres.") String name,
             @NotBlank(message = "Informe seu e-mail.") @Email(message = "E-mail inválido.") @Size(max = 180, message = "Use até 180 caracteres.") String email,
-            @NotBlank(message = "Crie uma senha.") @Size(min = 8, message = "Use pelo menos 8 caracteres.") String password) {}
+            @NotBlank(message = "Crie uma senha.") @Size(min = 8, message = "Use pelo menos 8 caracteres.") String password,
+            String inviteCode) {}
 
     record LoginRequest(@NotBlank(message = "Informe seu e-mail.") @Size(max = 180, message = "Use até 180 caracteres.") String email,
                         @NotBlank(message = "Informe sua senha.") String password) {}
 
+    record SignUpOptions(boolean inviteRequired) {}
+
     private final BrokerRepository brokers;
     private final PasswordEncoder passwordEncoder;
     private final LoginThrottle throttle;
+    private final SignUpGate signUpGate;
     private final HttpSessionSecurityContextRepository session = new HttpSessionSecurityContextRepository();
     private final String dummyHash;
 
-    AuthController(BrokerRepository brokers, PasswordEncoder passwordEncoder, LoginThrottle throttle) {
+    AuthController(BrokerRepository brokers, PasswordEncoder passwordEncoder, LoginThrottle throttle, SignUpGate signUpGate) {
         this.brokers = brokers;
         this.passwordEncoder = passwordEncoder;
         this.throttle = throttle;
+        this.signUpGate = signUpGate;
         this.dummyHash = passwordEncoder.encode("no-account");
     }
 
     @GetMapping("/me")
     LoggedInBroker me(@AuthenticationPrincipal LoggedInBroker broker) { return broker; }
 
+    @GetMapping("/options")
+    SignUpOptions options() { return new SignUpOptions(signUpGate.inviteRequired()); }
+
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     LoggedInBroker register(@Valid @RequestBody SignUpRequest data, HttpServletRequest req, HttpServletResponse res) {
+        signUpGate.check(data.inviteCode, ClientAddress.of(req));
         if (data.password.getBytes(StandardCharsets.UTF_8).length > 72) // BCrypt limit
             throw new RuleException("password", "Use uma senha menor.");
         String email = normalize(data.email);
@@ -72,15 +81,15 @@ class AuthController {
     @PostMapping("/login")
     LoggedInBroker login(@Valid @RequestBody LoginRequest data, HttpServletRequest req, HttpServletResponse res) {
         String email = normalize(data.email);
-        if (!throttle.allowed(email))
-            throw new RuleException("password", "Muitas tentativas. Tente de novo em 15 minutos.");
+        String address = ClientAddress.of(req);
+        throttle.attempt(email, address);
         Optional<Broker> broker = brokers.findByEmail(email);
         // Checks the password even without an account, so response times do not reveal which emails exist.
         boolean passwordMatches = passwordEncoder.matches(data.password, broker.map(b -> b.passwordHash).orElse(dummyHash));
         if (broker.isEmpty() || !passwordMatches) {
             throw new RuleException("password", "E-mail ou senha incorretos.");
         }
-        throttle.reset(email);
+        throttle.succeeded(email, address);
         return startSession(broker.get(), req, res);
     }
 
