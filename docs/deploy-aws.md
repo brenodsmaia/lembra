@@ -144,6 +144,8 @@ Check that the numbers make sense. They add up the clients of every account, so 
 
 To bring a backup back for real, use `replace` instead of `test`. The site stops for about a minute and may take a few more seconds to answer after the script says "Done". The previous data stays in a database with the name shown at the end. Once all is well, delete it with `docker compose exec db dropdb -U postgres THAT-NAME`.
 
+Restoring also brings back the accounts deleted after that backup. Delete them again: their owners asked for it.
+
 **If the server is lost**, repeat steps 4 to 6 (pointing the domain to the new address), then copy the latest backup from S3 and use `restore.sh replace`.
 
 ## Update
