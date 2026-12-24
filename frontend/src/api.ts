@@ -112,9 +112,15 @@ export const api = {
   // null = nobody logged in
   me: () => request<Broker>('GET', '/api/auth/me').catch((e: ApiError) => { if (e.status === 401) return null; throw e; }),
   login: (d: { email: string; password: string }) => request<Broker>('POST', '/api/auth/login', d),
-  authOptions: () => request<{ inviteRequired: boolean }>('GET', '/api/auth/options'),
+  authOptions: () => request<{ inviteRequired: boolean; emailEnabled: boolean }>('GET', '/api/auth/options'),
   register: (d: { name: string; email: string; password: string; inviteCode?: string }) => request<Broker>('POST', '/api/auth/register', d),
   logout: () => request<void>('POST', '/api/auth/logout'),
+  // The secret of an email link only travels in the body: addresses end up in logs.
+  forgotPassword: (email: string) => request<void>('POST', '/api/auth/password/forgot', { email }),
+  resetPassword: (token: string, password: string) => request<void>('POST', '/api/auth/password/reset', { token, password }),
+  confirmEmail: (token: string) => request<void>('POST', '/api/auth/email/confirm', { token }),
+  resendConfirmation: (brokerId: number) => request<void>('POST', '/api/auth/email/confirmation', { brokerId }),
+  account: () => request<{ emailConfirmed: boolean; emailEnabled: boolean }>('GET', '/api/auth/account'),
   deleteAccount: (brokerId: number, password: string) => request<void>('POST', '/api/auth/account/deletion', { brokerId, password }),
 
   schedule: (from: string, to: string) => request<Schedule>('GET', `/api/schedule?from=${from}&to=${to}`),

@@ -6,7 +6,7 @@ import Card from '@mui/material/Card';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import { useEffect, useRef } from 'react';
-import { focusTitle } from '../components/focusTitle';
+import { focusTitle, useTabTitle } from '../components/focusTitle';
 import { Logo } from '../components/Logo';
 import { POLICY } from '../policy';
 
@@ -15,12 +15,8 @@ const DRAFT_NOTICE = 'Este texto é um rascunho e ainda vai passar por revisão 
 /** Public page, so it cannot depend on the server or on being logged in. */
 export function PrivacyScreen() {
   const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    const previous = document.title;
-    document.title = 'Política de privacidade | Lembra';
-    focusTitle(title.current);
-    return () => { document.title = previous; };
-  }, []);
+  useTabTitle('Política de privacidade');
+  useEffect(() => focusTitle(title.current), []);
 
   return (
     <>
@@ -56,7 +52,7 @@ function Block({ text }: { text: string }) {
 /** Highlights the **bold** parts and the gaps still to fill in. */
 function Inline({ text }: { text: string }) {
   return text.split(/(\*\*.+?\*\*|\[PREENCHER.*?\])/).map((part, n) => {
-    if (part.startsWith('**')) return <Box key={n} component="strong" sx={{ fontWeight: 600 }}>{part.slice(2, -2)}</Box>;
+    if (part.startsWith('**')) return <Box key={n} component="strong" sx={{ fontWeight: 600 }}><Inline text={part.slice(2, -2)} /></Box>;
     if (part.startsWith('[PREENCHER')) return (
       <Box key={n} component="mark" sx={(theme) => ({
         color: 'warning.main', bgcolor: `color-mix(in srgb, ${theme.vars!.palette.warning.main} 14%, transparent)`,

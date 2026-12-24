@@ -9,26 +9,25 @@ import BottomNavigation from '@mui/material/BottomNavigation';
 import BottomNavigationAction from '@mui/material/BottomNavigationAction';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import CircularProgress from '@mui/material/CircularProgress';
 import Container from '@mui/material/Container';
-import Dialog from '@mui/material/Dialog';
 import IconButton from '@mui/material/IconButton';
 import Paper from '@mui/material/Paper';
 import Toolbar from '@mui/material/Toolbar';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api, type Broker, type Kind } from './api';
 import { useToast } from './components/Toasts';
-import { LoadError } from './components/LoadError';
+import { LoggedIn } from './components/LoggedIn';
 import { Logo } from './components/Logo';
 import { ContactSheet, type OpenedContact } from './components/ContactSheet';
 import { AccountScreen } from './screens/AccountScreen';
+import { ConfirmEmailScreen } from './screens/ConfirmEmailScreen';
+import { NewPasswordScreen } from './screens/NewPasswordScreen';
 import { PrivacyScreen } from './screens/PrivacyScreen';
 import { ScheduleScreen } from './screens/ScheduleScreen';
-import { LoginScreen } from './screens/LoginScreen';
 import { ImportScreen, type Item } from './screens/ImportScreen';
 import { ContactListScreen } from './screens/ContactListScreen';
 
@@ -44,24 +43,17 @@ export function App() {
     <Routes>
       {/* Public pages: they open without asking the server who is logged in. */}
       <Route path="/privacidade" element={<PrivacyScreen />} />
+      <Route path="/nova-senha" element={<NewPasswordScreen />} />
+      {/* Opened by the link in the email, outside the shell. Asks for the login by itself. */}
+      <Route path="/confirmar-email" element={<ConfirmEmailScreen />} />
       <Route path="*" element={<PrivateApp />} />
     </Routes>
   );
 }
 
 function PrivateApp() {
-  const { data: me, error, refetch } = useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: Infinity });
   const [leaving, setLeaving] = useState<string>(); // set once someone leaves an account in this tab, with what the login should say
-  if (error) return <LoadError error={error} retry={refetch} sx={{ m: 3 }} />;
-  if (me === undefined) return <Box sx={{ display: 'grid', placeItems: 'center', height: '100dvh' }}><CircularProgress aria-label="Carregando" /></Box>;
-  if (!me) return <LoginScreen notice={leaving} />;
-  return (
-    <>
-      <Shell key={me.id} me={me} onLeave={setLeaving} />
-      {/* Expired session: the login opens on top, and whatever was being typed stays underneath. */}
-      {me.expired && <Dialog open fullScreen aria-label="Entrar de novo"><LoginScreen me={me} /></Dialog>}
-    </>
-  );
+  return <LoggedIn notice={leaving}>{(me) => <Shell key={me.id} me={me} onLeave={setLeaving} />}</LoggedIn>;
 }
 
 function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void }) {
@@ -75,6 +67,7 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
   const openContact = ({ kind, id }: OpenedContact) => navigate(`${pathname}?contact=${kind}-${id ?? 'new'}`, { state: { fromScreen: true } });
   const close = () => (state?.fromScreen ? navigate(-1) : navigate(pathname, { replace: true }));
   const [items, setItems] = useState<Item[]>([]); // kept here so the list survives switching screens
+  const [reminderClosed, setReminderClosed] = useState(false); // until the page is loaded again
   const logout = async () => {
     if (items.length && !window.confirm('A lista da tela Importar ainda não foi gravada e será perdida. Sair mesmo assim?')) return;
     try {
@@ -140,7 +133,8 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
       </AppBar>
       <Container component="main" maxWidth="lg" sx={{ pt: 3, pb: { xs: 12, md: 6 } }}>
         <Routes>
-          <Route path="/" element={<ScheduleScreen openContact={openContact} />} />
+          <Route path="/" element={<ScheduleScreen openContact={openContact} email={me.email}
+            reminderClosed={reminderClosed} closeReminder={() => setReminderClosed(true)} />} />
           <Route path="/pessoas" element={<ContactListScreen key="people" kind="people" openContact={openContact} />} />
           <Route path="/empresas" element={<ContactListScreen key="companies" kind="companies" openContact={openContact} />} />
           <Route path="/importar" element={null} />
