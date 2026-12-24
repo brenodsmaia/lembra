@@ -96,6 +96,8 @@ Then run `docker compose up -d` again. Each photo is charged to the key's accoun
 
 **Minha conta** (`/conta`) lets a broker delete the account and every contact in it, after typing the password. It is immediate and cannot be undone. Backups keep the data for about six weeks more; after restoring one, [delete those accounts again](docs/deploy-aws.md#deleting-accounts-again-after-a-restore).
 
+With a mail server set, the same screen shows whether the email is confirmed and sends another link. The links open `/nova-senha` and `/confirmar-email`; the secret goes after `#`, so it never reaches a server log, and the page takes it out of the address at once.
+
 The privacy policy is at `/privacidade`, open to anyone, and its text is in `frontend/src/policy.ts`. **It is a draft.** What only the owner can answer is marked `[PREENCHER: ...]` ("fill in"), and the page shows a draft notice until none is left. It describes the AWS installation, so update it whenever the data stored, the services used or the backup rules change.
 
 ## Upgrading from the Portuguese version

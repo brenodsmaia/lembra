@@ -22,6 +22,7 @@ Para falar sobre privacidade: [PREENCHER: e-mail de contato]. [PREENCHER: nome d
 
 - Nome, e-mail e data de criação da conta.
 - Senha, guardada de forma embaralhada (hash). Não conseguimos ler a senha original.
+- Se o seu e-mail foi confirmado e quando. Quando você pede um link por e-mail, guardamos um código embaralhado (hash) dele, que vale por 1 hora para a senha e por 7 dias para a confirmação.
 - De quantos em quantos meses você quer ser lembrado.
 - Quantas fotos você enviou por dia para leitura, quando esse recurso está ativado.
 
@@ -39,6 +40,7 @@ Planilhas enviadas são lidas na hora. O arquivo não é guardado; ficam só os 
 
 - Dados da conta: para você entrar, ver só os seus cadastros e receber os lembretes. Base legal: execução do contrato com você. [PREENCHER: confirmar na revisão jurídica]
 - Dados dos seus clientes: para montar sua lista, sua agenda e seus lembretes. A base legal é definida por você, como controlador.
+- E-mail: para enviar o link de senha nova e o de confirmação. Não enviamos propaganda.
 - Endereço de internet (IP) e registros do servidor: para proteger as contas e corrigir falhas. Base legal: legítimo interesse. [PREENCHER: confirmar na revisão jurídica]
 
 O Lembra não usa ferramentas de publicidade nem de análise de comportamento. [PREENCHER: confirmar o compromisso de não vender dados nem usá-los para outros fins]
@@ -54,6 +56,7 @@ Usamos só dois, necessários para o sistema funcionar:
 
 - **Amazon Web Services (AWS):** o servidor, o banco de dados e as cópias de segurança ficam na região de São Paulo.
 - **Anthropic, só quando a leitura de fotos está ativada e você envia uma foto:** a imagem vai para a Anthropic, fora do Brasil, que lê as anotações por inteligência artificial. A foto pode conter dados dos seus clientes. Antes do envio, ela é reduzida, se for grande, e a localização gravada na imagem é retirada. O Lembra não guarda a foto. A Anthropic guarda os dados por 30 dias. Se não quiser esse envio, use a planilha ou a digitação. [PREENCHER: país de destino e mecanismo da LGPD para a transferência internacional, com o link das cláusulas, se houver]
+- **[PREENCHER: serviço de envio de e-mails], quando o envio está ativado:** recebe seu e-mail e o texto da mensagem para fazer a entrega. [PREENCHER: país e por quanto tempo guarda os registros de envio]
 
 Quem administra o servidor do Lembra tem acesso técnico ao banco de dados, para manter o sistema funcionando. Também podemos entregar dados quando a lei ou uma ordem judicial obrigar.
 
@@ -80,7 +83,7 @@ O que você apaga some do sistema na hora, mas continua nas cópias de seguranç
 
 ## Como excluir sua conta
 
-Entre no Lembra, toque em **Minha conta** e depois em **Excluir minha conta**. Sua conta e todos os seus cadastros são apagados na hora, e isso não pode ser desfeito. O Lembra ainda não tem uma função para baixar os cadastros. Se não lembrar a senha, escreva para [PREENCHER: e-mail de contato].
+Entre no Lembra, toque em **Minha conta** e depois em **Excluir minha conta**. Sua conta e todos os seus cadastros são apagados na hora, e isso não pode ser desfeito. O Lembra ainda não tem uma função para baixar os cadastros. Se não lembrar a senha e seu e-mail estiver confirmado, toque em **Esqueci minha senha** na tela de entrada. Se não conseguir, escreva para [PREENCHER: e-mail de contato].
 
 ## Seus direitos
 
