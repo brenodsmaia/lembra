@@ -43,15 +43,22 @@ export function ContactSheet({ opened, onClose, onReopen, loggedOut }: {
   if (opened && !unsaved && !isSame(opened, last)) setLast(opened);
   const requestClose: CloseRef = useRef(onClose);
   const shown = unsaved ? last : opened ?? last;
+  const open = !!opened || unsaved;
+  const [wasOpen, setWasOpen] = useState(open);
+  const [opening, setOpening] = useState(0); // a new contact always starts empty, even if the previous one is still sliding out
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setOpening(opening + 1);
+  }
   return (
     <Drawer
-      anchor="right" open={!!opened || unsaved} onClose={() => requestClose.current()}
+      anchor="right" open={open} onClose={() => requestClose.current()}
       slotProps={{
         transition: { onExited: () => setLast(null) },
         paper: { 'aria-labelledby': 'contact-sheet-title', role: 'dialog', sx: { width: { xs: '100%', sm: 460 }, borderRadius: { sm: '20px 0 0 20px' } } },
       }}
     >
-      {shown && <ContactLoader key={`${shown.kind}-${shown.id}`} {...shown} onClose={onClose} requestClose={requestClose}
+      {shown && <ContactLoader key={`${shown.kind}-${shown.id ?? `new-${opening}`}`} {...shown} onClose={onClose} requestClose={requestClose}
         left={!isSame(opened, shown)} onReopen={() => onReopen(shown)} setUnsaved={setUnsaved} loggedOut={loggedOut} />}
     </Drawer>
   );
@@ -67,8 +74,9 @@ type CloseProps = {
 function ContactLoader({ kind, id, ...closeProps }: OpenedContact & CloseProps) {
   const { onClose, requestClose } = closeProps;
   const { data, error, refetch } = useQuery({ queryKey: ['contact', kind, id], queryFn: () => api.get(kind, id!), enabled: id !== null, gcTime: 0 });
-  useEffect(() => { requestClose.current = onClose; });
-  if (id === null || data) return <ContactForm kind={kind} contact={data ?? null} {...closeProps} />;
+  const ready = id === null || !!data;
+  useEffect(() => { if (!ready) requestClose.current = onClose; }); // once ready, the form decides
+  if (ready) return <ContactForm kind={kind} contact={data ?? null} {...closeProps} />;
   return (
     <Stack spacing={2} sx={{ p: 3 }}>
       <SheetHeader title={CONTACT_KINDS[kind].editLabel} onClose={onClose} />
@@ -88,6 +96,8 @@ function SheetHeader({ title, onClose }: { title: string; onClose: () => void })
 
 /** Date the last contact takes by itself on a new contact, until the user picks another one. */
 const suggestedLastContact = (v: Values) => (v.status === 'LEAD' ? dayjs().format('YYYY-MM-DD') : v.planDate);
+
+const SLOW_SAVE = 30_000;
 
 type FormProps = CloseProps & { kind: Kind; contact: Contact | null };
 
@@ -115,6 +125,7 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const [asking, setAsking] = useState(false); // tried to close with something unsaved
+  const [slow, setSlow] = useState(false); // the server is taking too long: closing no longer waits for it
   const closing = useRef(false);
   const lastField = useRef<HTMLElement>(null);
   const resuming = useRef(false);
@@ -123,11 +134,10 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
   const focusError = useFocusError(formRef);
   const changed = () => JSON.stringify(latest.current) !== saved.current;
   const unsaved = !contact && !done && JSON.stringify(v) !== saved.current;
-  const confirming = saveState !== 'saving' && !loggedOut && (contact ? asking && !left : unsaved && (asking || left));
+  const confirming = (saveState !== 'saving' || slow) && !loggedOut && (contact ? asking && !left : unsaved && (asking || left));
   const today = dayjs().format('YYYY-MM-DD');
 
   function update(changes: Values) {
-    setAsking(false);
     latest.current = { ...latest.current, ...changes };
     setV(latest.current);
     setErrors((e) => Object.fromEntries(Object.entries(e).filter(([c]) => !(c in changes))));
@@ -165,17 +175,18 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
         setErrors(fields);
         if (!Object.keys(fields).length) setFormError(message);
         setSaveState('error');
-        if (!mounted.current) showToast(`A última mudança em ${nameOf(kind, contact!)} não foi salva. ${Object.values(fields)[0] ?? message}`);
+        if (!mounted.current) showToast(`${contact ? `A última mudança em ${nameOf(kind, contact)} não foi salva.` : 'O cadastro não foi salvo.'} ${Object.values(fields)[0] ?? message}`);
         return false;
       }
     });
     queue.current = attempt;
     return attempt;
   }
-  const autoSave = () => { if (contact) void save(); };
+  // The dialog takes the focus from the field: saving then would hide the dialog, bring the focus back and start over.
+  const autoSave = () => { if (contact && !confirming && !done) void save(); };
 
   async function create() {
-    if (saveState === 'saving') return;
+    if (saveState === 'saving' || done) return;
     if (!await save()) return focusError();
     showToast('Cadastro salvo.');
     leave();
@@ -189,7 +200,8 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
   async function close() {
     if (closing.current) return;
     closing.current = true;
-    const ask = contact ? !await save() : unsaved;
+    if (formRef.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur(); // a typed date only counts on leaving the field
+    const ask = contact ? !await save() : changed();
     closing.current = false;
     if (ask) setAsking(true);
     else leave();
@@ -199,11 +211,17 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
   useEffect(() => { if (!left) setDone(false); }, [left]); // came back with Forward while the panel was sliding out
   useEffect(() => {
     setUnsaved(unsaved);
-    if (!unsaved) return;
+    if (!unsaved) return setAsking(false);
     const hold = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener('beforeunload', hold);
     return () => window.removeEventListener('beforeunload', hold);
   }, [unsaved, setUnsaved]);
+
+  useEffect(() => {
+    if (saveState !== 'saving') return;
+    const timer = setTimeout(() => setSlow(true), SLOW_SAVE);
+    return () => { clearTimeout(timer); setSlow(false); };
+  }, [saveState]);
 
   function resume() {
     resuming.current = true;
@@ -307,6 +325,7 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
       {confirming && (
         <ConfirmCloseDialog
           {...(contact ? { title: 'Fechar sem salvar?', text: 'A última mudança não foi salva.', confirm: 'Fechar sem salvar' }
+            : saveState === 'saving' ? { title: 'Fechar sem esperar?', text: 'O servidor está demorando para responder. O cadastro ainda pode ser salvo: confira na lista antes de cadastrar de novo.', confirm: 'Fechar' }
             : { title: 'Descartar este cadastro?', text: 'O que você digitou ainda não foi salvo.', confirm: 'Descartar' })}
           onContinue={resume} onConfirm={leave}
         />

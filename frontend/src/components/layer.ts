@@ -1,6 +1,16 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
+let goingBackSince = -Infinity;
+window.addEventListener('popstate', () => { goingBackSince = -Infinity; });
+
+/** Runs "go" (a navigate(-n)), unless another one is still on its way: together they would skip a screen. It expires by itself, in case the browser never answers. */
+export function goBack(go: () => void) {
+  if (performance.now() - goingBackSince < 1000) return;
+  goingBackSince = performance.now();
+  go();
+}
+
 /**
  * A dialog with its own step in the history, so the phone's Back button closes only the dialog.
  * "data" is what it was opened with, or null while closed. Call show() only from a tap: browsers skip steps added without one.
@@ -20,7 +30,7 @@ export function useLayer<T>() {
     /** Safe to call late: does not go back if the Back button already closed this dialog. */
     hide: () => {
       setLayer((current) => (current?.id === layer?.id ? null : current));
-      if (layer && window.history.state?.usr?.layer === layer.id) navigate(-1);
+      if (layer && window.history.state?.usr?.layer === layer.id) goBack(() => navigate(-1));
     },
   };
 }

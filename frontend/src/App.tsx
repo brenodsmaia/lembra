@@ -23,6 +23,7 @@ import { api, type Broker, type Kind } from './api';
 import { useToast } from './components/Toasts';
 import { LoadError } from './components/LoadError';
 import { Logo } from './components/Logo';
+import { goBack } from './components/layer';
 import { ContactSheet, type OpenedContact } from './components/ContactSheet';
 import { ScheduleScreen } from './screens/ScheduleScreen';
 import { LoginScreen } from './screens/LoginScreen';
@@ -64,10 +65,12 @@ function Shell({ me }: { me: Broker }) {
     if (!new URLSearchParams(window.location.search).has('contact')) return;
     const { fromScreen, layers = 0 } = window.history.state?.usr ?? {};
     const showScreen = () => navigate(pathname, { replace: true });
-    if (fromScreen) return navigate(-1 - layers);
+    if (fromScreen) return goBack(() => navigate(-1 - layers));
     if (!layers) return showScreen();
-    window.addEventListener('popstate', showScreen, { once: true });
-    navigate(-layers);
+    goBack(() => {
+      window.addEventListener('popstate', showScreen, { once: true });
+      navigate(-layers);
+    });
   };
   const [items, setItems] = useState<Item[]>([]); // kept here so the list survives switching screens
   const logout = async () => {
