@@ -19,11 +19,13 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.StreamSupport;
-import org.apache.commons.compress.archivers.zip.ZipArchiveInputStream;
+import javax.xml.stream.XMLStreamException;
 import org.apache.commons.csv.CSVFormat;
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataFormatter;
@@ -31,8 +33,8 @@ import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.core.io.InputStreamSource;
 import org.springframework.stereotype.Component;
 
 /** Reads .xlsx, .xls and .csv. Columns can be in any order: they are recognized by their header. */
@@ -41,10 +43,11 @@ class SpreadsheetReader {
     record ParsedFile(List<ImportRow> rows, Set<String> ignoredColumns) {}
 
     static final int MAX_ROWS = 2000;
-    private static final int MAX_UNZIPPED_BYTES = 20_000_000; // bytes; 2000 contacts take about 1 million
-    private static final int MAX_CELL_LENGTH = 500; // above every field limit, so the review still reports the error
+    private static final int MAX_XLS_BYTES = 2_000_000; // 2000 contacts take about 1 million
+    private static final int MAX_CSV_BYTES = 2_000_000; // a file with only separators becomes one empty cell per byte
+    private static final int MAX_WAIT_SECONDS = 10;
 
-    private static final Lock ONE_AT_A_TIME = new ReentrantLock(true); // at the limit, an Excel file takes hundreds of MB for about 1 second
+    private final Lock oneAtATime = new ReentrantLock(true); // a file at the limit takes tens of MB, so the server never holds several at once
 
     /** Headers accepted for each field, without accents, spaces or punctuation. They match what brokers write, so they are in Portuguese. */
     private static final Map<String, String> HEADERS = new HashMap<>();
@@ -67,6 +70,23 @@ class SpreadsheetReader {
     }
 
     private static void headers(String field, String... names) { for (String n : names) HEADERS.put(n, field); }
+
+    /** Reads one file at a time, bringing it to memory only when its turn comes. */
+    ParsedFile read(InputStreamSource upload) throws IOException {
+        boolean myTurn = false;
+        try {
+            myTurn = oneAtATime.tryLock(MAX_WAIT_SECONDS, TimeUnit.SECONDS);
+            if (!myTurn) throw new RuleException("file", "Há outras planilhas sendo lidas agora. Espere um pouco e envie de novo.");
+            try (var content = upload.getInputStream()) {
+                return read(content.readAllBytes());
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuleException("file", "A leitura foi interrompida. Envie a planilha de novo.");
+        } finally {
+            if (myTurn) oneAtATime.unlock();
+        }
+    }
 
     ParsedFile read(byte[] file) {
         List<ImportRow> rows = new ArrayList<>();
@@ -102,51 +122,47 @@ class SpreadsheetReader {
     }
 
     private static String clean(String text) {
-        return (text.length() > MAX_CELL_LENGTH ? text.substring(0, MAX_CELL_LENGTH) : text).replace("\0", ""); // PostgreSQL does not accept \0
+        return (text.length() > XlsxFile.MAX_CELL_LENGTH ? text.substring(0, XlsxFile.MAX_CELL_LENGTH) : text).replace("\0", ""); // PostgreSQL does not accept \0
     }
 
     private static boolean isExcel(byte[] b) {
         return b.length > 4 && ((b[0] == 'P' && b[1] == 'K') || (b[0] == (byte) 0xD0 && b[1] == (byte) 0xCF));
     }
 
-    /** An .xlsx is a zip: a few KB can become gigabytes in memory. Measures before opening, reading the zip the way POI does. */
-    private static void checkSize(byte[] file) throws IOException {
-        long total = 0;
-        byte[] chunk = new byte[8192];
-        try (var zip = new ZipArchiveInputStream(new ByteArrayInputStream(file))) {
-            while (zip.getNextEntry() != null)
-                for (int n = zip.read(chunk); n >= 0; n = zip.read(chunk))
-                    if ((total += n) > MAX_UNZIPPED_BYTES)
-                        throw new RuleException("file", "Esta planilha é grande demais. Copie só os clientes para uma planilha nova e envie de novo.");
+    private static boolean readExcel(byte[] file, List<ImportRow> target, Set<String> ignored) {
+        try {
+            return file[0] == 'P' ? readXlsx(file, target, ignored) : readXls(file, target, ignored);
+        } catch (RuleException e) {
+            throw e;
+        } catch (IOException | XMLStreamException | RuntimeException e) {
+            throw new RuleException("file", "Não consegui abrir esta planilha. Confira se ela não tem senha e salve de novo como .xlsx.");
         }
     }
 
-    private static boolean readExcel(byte[] file, List<ImportRow> target, Set<String> ignored) {
-        ONE_AT_A_TIME.lock();
-        try (Workbook workbook = open(file)) {
+    private static boolean readXlsx(byte[] file, List<ImportRow> target, Set<String> ignored) throws IOException, XMLStreamException {
+        XlsxFile workbook = new XlsxFile(file);
+        boolean foundHeaders = false;
+        for (String sheet : workbook.sheets()) foundHeaders |= convert(workbook.rows(sheet), target, ignored);
+        return foundHeaders;
+    }
+
+    /** The old format is not compressed, so limiting the file size also limits the memory. HSSFWorkbook refuses an .xlsx disguised as .xls. */
+    private static boolean readXls(byte[] file, List<ImportRow> target, Set<String> ignored) throws IOException {
+        if (file.length > MAX_XLS_BYTES)
+            throw new RuleException("file", "Esta planilha .xls é grande demais. Abra no Excel, salve como .xlsx e envie de novo.");
+        try (Workbook workbook = new HSSFWorkbook(new ByteArrayInputStream(file))) {
             DataFormatter format = new DataFormatter();
             format.setUseCachedValuesForFormulaCells(true);
             boolean foundHeaders = false;
             for (Sheet sheet : workbook)
                 foundHeaders |= convert(StreamSupport.stream(sheet.spliterator(), false).map(row -> cells(row, format)).iterator(), target, ignored);
             return foundHeaders;
-        } catch (RuleException e) {
-            throw e;
-        } catch (IOException | RuntimeException e) {
-            throw new RuleException("file", "Não consegui abrir esta planilha. Confira se ela não tem senha e salve de novo como .xlsx.");
-        } finally {
-            ONE_AT_A_TIME.unlock();
         }
-    }
-
-    private static Workbook open(byte[] file) throws IOException {
-        if (file[0] == 'P') checkSize(file);
-        return WorkbookFactory.create(new ByteArrayInputStream(file));
     }
 
     private static List<String> cells(Row row, DataFormatter format) {
         List<String> cells = new ArrayList<>();
-        for (int c = 0; c < Math.min(row.getLastCellNum(), 60); c++) cells.add(clean(text(row.getCell(c), format)));
+        for (int c = 0; c < Math.min(row.getLastCellNum(), XlsxFile.MAX_COLUMNS); c++) cells.add(clean(text(row.getCell(c), format)));
         return cells;
     }
 
@@ -156,10 +172,11 @@ class SpreadsheetReader {
         if (type != CellType.NUMERIC) return format.formatCellValue(cell);
         if (DateUtil.isCellDateFormatted(cell))
             return cell.getLocalDateTimeCellValue().format(DateTimeFormatter.ofPattern("dd/MM/uuuu"));
-        return new BigDecimal(cell.getNumericCellValue()).stripTrailingZeros().toPlainString(); // keeps phones from becoming 2.19E+10
+        return BigDecimal.valueOf(cell.getNumericCellValue()).stripTrailingZeros().toPlainString(); // keeps phones from becoming 2.19E+10
     }
 
     private static boolean readCsv(byte[] file, List<ImportRow> target, Set<String> ignored) {
+        if (file.length > MAX_CSV_BYTES) throw XlsxFile.tooLarge();
         String text = decode(file);
         String firstLine = text.lines().findFirst().orElse("");
         char delimiter = ';';

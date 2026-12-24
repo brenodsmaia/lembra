@@ -20,6 +20,19 @@ Phones and computers on the same Wi-Fi or router can open `http://THIS-COMPUTER-
 
 The connection is HTTP, without encryption, and anyone on the network can create an account. Use it only on a network you trust and do not open the port on the router. To accept only this computer again, put `BIND_ADDRESS=127.0.0.1` in the `.env` file and run `docker compose up -d`.
 
+### Settings
+
+All optional, in a `.env` file in this folder (it does not go to Git). Run `docker compose up -d` after changing it.
+
+| Setting | What it does |
+|---|---|
+| `BIND_ADDRESS` | `127.0.0.1` accepts only this computer |
+| `INVITE_CODE` | New accounts need this code. Empty: anyone who opens the page can create one |
+| `DB_PASSWORD` | Database password. Set it before the first start |
+| `ANTHROPIC_API_KEY` | Turns on photo reading |
+| `PHOTOS_PER_DAY` | Photos per broker each day (40) |
+| `PHOTOS_PER_DAY_TOTAL` | Photos of all brokers together each day (200) |
+
 ## Develop
 
     docker compose up -d db                    # PostgreSQL only
@@ -33,7 +46,7 @@ Tests: `cd backend && mvn test` (uses Docker to create a temporary PostgreSQL).
 | Part | Technology | Folder |
 |---|---|---|
 | Screens | React, TypeScript, Material UI | `frontend/src` |
-| Rules and API | Java 21, Spring Boot | `backend/src/main/java/br/com/lembra` |
+| Rules and API | Java 21 (the container runs it on 25), Spring Boot | `backend/src/main/java/br/com/lembra` |
 | Tables | PostgreSQL, Flyway | `backend/src/main/resources/db/migration` |
 
 It is a single backend, split into modules (one package each):
@@ -56,14 +69,14 @@ Migrations `V1` to `V5` are in Portuguese. Flyway does not allow changing a migr
 
 ## Import clients
 
-The **Importar** (import) screen accepts a spreadsheet (.xlsx, .xls or .csv, up to 2000 rows), quick typing and photos of paper notes. Everything goes through a review, which points out fields with errors and duplicate contacts (same phone or CNPJ, the Brazilian company tax ID).
+The **Importar** (import) screen accepts a spreadsheet (.xlsx or .csv up to 10 MB, .xls up to 2 MB, 2000 rows at most), quick typing and photos of paper notes. Everything goes through a review, which points out fields with errors and duplicate contacts (same phone or CNPJ, the Brazilian company tax ID).
 
 Photo reading uses Anthropic's Claude API and is **off** by default. To turn it on, create a key at https://platform.claude.com and put it in the `.env` file in this folder (it does not go to Git):
 
     ANTHROPIC_API_KEY=your-key
     PHOTOS_PER_DAY=40
 
-Then run `docker compose up -d` again. Each photo is charged to the key's account; `PHOTOS_PER_DAY` limits use per broker. The CRM does not store the photo, but it is sent to Anthropic with clients' personal data: include that in the privacy policy. The default model (Claude Opus 5.6) requires Anthropic to retain the data for 30 days.
+Then run `docker compose up -d` again. Each photo is charged to the key's account; `PHOTOS_PER_DAY` limits use per broker and `PHOTOS_PER_DAY_TOTAL` limits all brokers together. The CRM does not store the photo, but it is sent to Anthropic with clients' personal data: include that in the privacy policy. The default model (Claude Opus 5.6) requires Anthropic to retain the data for 30 days.
 
 ## Schedule rules
 
@@ -112,10 +125,11 @@ The old version does not work with the renamed tables. To go back, keep the new 
         docker exec crm-corretor-banco-1 pg_restore -U crm -d crm //tmp/lembra.dump
         docker compose up -d
 
-## Before publishing on the internet
+## On the internet
 
-- Serve over HTTPS and set `SECURE_COOKIE=true`.
-- Set a strong `DB_PASSWORD` (in the `.env` file, outside Git) before the first start.
-- Automatic PostgreSQL backups.
-- Password recovery and email confirmation (they do not exist yet and need an email service).
+[docs/deploy-aws.md](docs/deploy-aws.md) explains, step by step, how to put Lembra on a small AWS server, with HTTPS, an invite code for new accounts, daily backups and a tested restore. It uses `compose.prod.yaml` and the files in `deploy/`. Never open the local version (`compose.yaml`) to the internet.
+
+Until these exist, use only made-up clients online:
+
+- Password recovery and email confirmation (they need an email service).
 - LGPD (the Brazilian data protection law): privacy policy and account deletion.

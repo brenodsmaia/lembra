@@ -1,0 +1,37 @@
+# Receives everything from the internet and passes it to the app. HTTP goes to HTTPS automatically.
+{
+	admin off
+	servers {
+		protocols h1 h2
+		# Hangs up on whoever sends too slowly. Three minutes are enough for a 10 MB file on a weak mobile connection
+		timeouts {
+			read_header 10s
+			read_body 3m
+			idle 2m
+		}
+	}
+}
+
+{$DOMAIN} {
+	# Above the app's own limit (10 MB per file). The screens check the size before sending; other programs may just lose the connection
+	request_body {
+		max_size 15MB
+	}
+
+	# Only for the health check inside the server
+	@internal path /actuator /actuator/*
+	respond @internal 404
+
+	reverse_proxy app:8080
+
+	header -Server
+
+	handle_errors 413 {
+		header Content-Type "application/json; charset=utf-8"
+		respond `{"message":"O envio é grande demais. Envie um arquivo menor.","fields":{}}` 413
+	}
+	handle_errors 502 503 504 {
+		header Content-Type "text/plain; charset=utf-8"
+		respond "O Lembra está fora do ar no momento. Espere um minuto e tente de novo."
+	}
+}

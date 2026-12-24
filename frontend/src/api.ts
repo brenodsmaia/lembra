@@ -53,43 +53,67 @@ let onSessionExpired = () => {};
 /** Sets what to do when the server asks to log in again (see main.tsx). */
 export const setSessionExpiredHandler = (action: () => void) => { onSessionExpired = action; };
 
+const MAX_UPLOAD = 10 * 1024 * 1024; // same limit as the server
+const FILE_TOO_LARGE = 'O arquivo passa de 10 MB. Envie um menor.';
+
+/** For errors without our JSON, such as the ones that come from the proxy in front of the server. */
+function defaultMessage(status: number, uploading: boolean) {
+  if (status === 404) return 'Cadastro não encontrado.';
+  if (status === 413) return uploading ? FILE_TOO_LARGE : 'São dados demais para enviar de uma vez. Envie menos por vez.';
+  if (status === 429) return 'Foram muitas tentativas. Espere alguns minutos e tente de novo.';
+  if (status >= 502 && status <= 504) return 'O Lembra está fora do ar no momento. Espere um pouco e tente de novo.';
+  return 'Algo deu errado. Tente de novo.';
+}
+
+function parseJson(text: string) {
+  try { return JSON.parse(text); } catch { return undefined; }
+}
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const csrf = /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1];
+  const uploading = body instanceof FormData;
   let response: Response;
+  let text: string;
   try {
     response = await fetch(url, {
       method: method,
       headers: {
-        ...(body !== undefined && !(body instanceof FormData) && { 'Content-Type': 'application/json' }),
+        ...(body !== undefined && !uploading && { 'Content-Type': 'application/json' }),
         ...(csrf && { 'X-XSRF-TOKEN': decodeURIComponent(csrf) }),
       },
-      body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
+      body: body === undefined || uploading ? body : JSON.stringify(body),
     });
+    text = await response.text();
   } catch {
-    throw new ApiError(0, 'Sem conexão com o servidor. Tente de novo.');
+    throw new ApiError(0, uploading
+      ? 'A conexão caiu durante o envio. Confira se o arquivo tem menos de 10 MB e tente de novo.'
+      : 'Sem conexão com o servidor. Tente de novo.');
   }
-  const text = await response.text();
-  if (response.ok) return (text ? JSON.parse(text) : undefined) as T;
+  const json = parseJson(text);
+  if (response.ok) {
+    if (text && json === undefined) throw new ApiError(0, defaultMessage(0, uploading)); // a page from the proxy instead of data
+    return json as T;
+  }
   if (response.status === 401 && url !== '/api/auth/me') {
     onSessionExpired();
     throw new ApiError(401, 'Foi preciso entrar de novo. Agora é só repetir o que você estava fazendo.');
   }
-  let error: { message?: string; fields?: Record<string, string> } = {};
-  try { error = JSON.parse(text); } catch { /* response without JSON */ }
-  throw new ApiError(response.status, error.message ?? (response.status === 404 ? 'Cadastro não encontrado.' : 'Algo deu errado. Tente de novo.'), error.fields);
+  throw new ApiError(response.status, json?.message || defaultMessage(response.status, uploading), json?.fields ?? {});
 }
 
-function toFormData(content: Blob) {
+async function upload<T>(url: string, content: Blob) {
+  if (content.size > MAX_UPLOAD) throw new ApiError(413, FILE_TOO_LARGE);
   const data = new FormData();
   data.append('file', content);
-  return data;
+  return request<T>('POST', url, data);
 }
 
 export const api = {
   // null = nobody logged in
   me: () => request<Broker>('GET', '/api/auth/me').catch((e: ApiError) => { if (e.status === 401) return null; throw e; }),
   login: (d: { email: string; password: string }) => request<Broker>('POST', '/api/auth/login', d),
-  register: (d: { name: string; email: string; password: string }) => request<Broker>('POST', '/api/auth/register', d),
+  authOptions: () => request<{ inviteRequired: boolean }>('GET', '/api/auth/options'),
+  register: (d: { name: string; email: string; password: string; inviteCode?: string }) => request<Broker>('POST', '/api/auth/register', d),
   logout: () => request<void>('POST', '/api/auth/logout'),
 
   schedule: (from: string, to: string) => request<Schedule>('GET', `/api/schedule?from=${from}&to=${to}`),
@@ -108,8 +132,8 @@ export const api = {
   undoCongratulations: (kind: Kind, id: number) => request<void>('DELETE', `/api/${kind}/${id}/congratulations`),
 
   importOptions: () => request<{ photoEnabled: boolean }>('GET', '/api/imports'),
-  readSpreadsheet: (a: File) => request<{ rows: ImportRow[]; ignoredColumns: string[] }>('POST', '/api/imports/spreadsheet', toFormData(a)),
-  readPhoto: (photo: Blob) => request<{ row: ImportRow; uncertainty: string }[]>('POST', '/api/imports/photo', toFormData(photo)),
+  readSpreadsheet: (a: File) => upload<{ rows: ImportRow[]; ignoredColumns: string[] }>('/api/imports/spreadsheet', a),
+  readPhoto: (photo: Blob) => upload<{ row: ImportRow; uncertainty: string }[]>('/api/imports/photo', photo),
   reviewRows: (rows: ImportRow[]) => request<{ reviews: RowReview[] }>('POST', '/api/imports/review', { rows }),
   importRows: (rows: ImportRow[]) => request<{ saved: number; reviews: RowReview[] }>('POST', '/api/imports', { rows }),
 };

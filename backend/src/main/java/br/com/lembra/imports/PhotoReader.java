@@ -14,16 +14,20 @@ import com.anthropic.models.beta.messages.BetaStopReason;
 import com.anthropic.models.beta.messages.BetaTextBlockParam;
 import com.anthropic.models.beta.messages.MessageCreateParams;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Semaphore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.InputStreamSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Reads photos of notebooks, planners or cards with the Claude API (Anthropic).
@@ -64,13 +68,19 @@ class PhotoReader {
     record PhotoRow(ImportRow row, String uncertainty) {}
 
     private final JdbcClient db;
+    private final TransactionTemplate transaction;
     private final AnthropicClient claude; // null = photo reading is off
     private final String model;
     private final int dailyLimit;
+    private final int totalDailyLimit;
+    private final Semaphore atOnce = new Semaphore(4); // each reading takes tens of MB for up to minutes
 
-    PhotoReader(JdbcClient db, @Value("${lembra.photo.api-key}") String key, @Value("${lembra.photo.url}") String url,
-                @Value("${lembra.photo.model}") String model, @Value("${lembra.photo.daily-limit}") int dailyLimit) {
+    PhotoReader(JdbcClient db, TransactionTemplate transaction, @Value("${lembra.photo.api-key}") String key, @Value("${lembra.photo.url}") String url,
+                @Value("${lembra.photo.model}") String model, @Value("${lembra.photo.daily-limit}") int dailyLimit,
+                @Value("${lembra.photo.total-daily-limit}") int totalDailyLimit) {
         this.db = db;
+        this.transaction = transaction;
+        this.totalDailyLimit = totalDailyLimit;
         this.model = model;
         this.dailyLimit = dailyLimit;
         this.claude = key.isBlank() ? null
@@ -79,8 +89,18 @@ class PhotoReader {
 
     boolean enabled() { return claude != null; }
 
-    List<PhotoRow> read(Long brokerId, byte[] photo) {
+    /** Brings the photo to memory only when there is room for it. */
+    List<PhotoRow> read(Long brokerId, InputStreamSource upload) throws IOException {
         if (!enabled()) throw new RuleException("file", "A leitura de fotos ainda não está ativada.");
+        if (!atOnce.tryAcquire()) throw new RuleException("file", "Há outras fotos sendo lidas agora. Espere um pouco e envie de novo.");
+        try (var content = upload.getInputStream()) {
+            return read(brokerId, content.readAllBytes());
+        } finally {
+            atOnce.release();
+        }
+    }
+
+    private List<PhotoRow> read(Long brokerId, byte[] photo) {
         BetaBase64ImageSource.MediaType format = format(photo);
         countUsage(brokerId);
         try {
@@ -117,7 +137,18 @@ class PhotoReader {
         return new RuleException("file", "Não consegui ler esta foto agora. Tente de novo ou digite os dados.");
     }
 
+    /** Counts before reading, in a short transaction. A refused photo is not counted. */
     private void countUsage(Long brokerId) {
+        transaction.executeWithoutResult(t -> {
+            db.sql("lock table photo_reading in share row exclusive mode").update(); // one at a time, so simultaneous photos cannot pass the total
+            int total = db.sql("select coalesce(sum(count), 0) from photo_reading where day = :day").param("day", CalendarRules.today())
+                    .query(Integer.class).single();
+            if (total >= totalDailyLimit) throw new RuleException("file", "O Lembra chegou ao limite de fotos de hoje. Continue amanhã ou digite os dados.");
+            countForBroker(brokerId);
+        });
+    }
+
+    private void countForBroker(Long brokerId) {
         boolean allowed = db.sql("""
                         insert into photo_reading (broker_id, day, count) select :brokerId, :day, 1 where :dailyLimit > 0
                         on conflict (broker_id, day) do update set count = photo_reading.count + 1

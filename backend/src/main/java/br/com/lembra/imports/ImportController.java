@@ -51,11 +51,11 @@ class ImportController {
     }
 
     @PostMapping("/spreadsheet")
-    ParsedFile spreadsheet(@RequestParam MultipartFile file) throws IOException { return spreadsheets.read(file.getBytes()); }
+    ParsedFile spreadsheet(@RequestParam MultipartFile file) throws IOException { return spreadsheets.read(file); }
 
     @PostMapping("/photo")
     List<PhotoReader.PhotoRow> photo(@AuthenticationPrincipal LoggedInBroker me, @RequestParam MultipartFile file) throws IOException {
-        return photos.read(me.id(), file.getBytes());
+        return photos.read(me.id(), file);
     }
 
     @PostMapping("/review")

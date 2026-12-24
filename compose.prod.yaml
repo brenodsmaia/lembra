@@ -1,0 +1,90 @@
+# Lembra on the internet, with HTTPS. Step by step: docs/deploy-aws.md
+# It does not extend compose.yaml, so this file shows everything that runs. The settings come from .env (see deploy/env.example).
+name: lembra-prod # own containers and volumes, never those of the local install
+
+x-common: &common
+  restart: unless-stopped # comes back after a crash or a reboot
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+
+services:
+  # The only service open to the internet. Gets and renews the HTTPS certificate by itself.
+  proxy:
+    <<: *common
+    image: caddy:2.11-alpine
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env, for example crm.example.com}
+      GOMEMLIMIT: 220MiB
+    ports: ["80:80", "443:443"]
+    cap_add: [NET_BIND_SERVICE] # ports below 1024
+    mem_limit: 256m # about 1500 slow connections take 200 MB
+    pids_limit: 200
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - proxy-config:/config
+    networks: [web]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "443"]
+      interval: 30s
+    depends_on:
+      app: { condition: service_healthy }
+
+  app:
+    <<: *common
+    build: .
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/lembra
+      DB_USER: lembra
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      INVITE_CODE: ${INVITE_CODE:?Set INVITE_CODE in .env. Without it, anyone could create an account}
+      SECURE_COOKIE: "true"
+      FORWARD_HEADERS: native # the visitor's address comes from the proxy, the only one that reaches this service
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # empty = photo reading is off
+      PHOTOS_PER_DAY: ${PHOTOS_PER_DAY:-40}
+      PHOTOS_PER_DAY_TOTAL: ${PHOTOS_PER_DAY_TOTAL:-200}
+      JAVA_TOOL_OPTIONS: -Xmx448m -XX:+ExitOnOutOfMemoryError # out of memory = restart, instead of staying up half broken
+    mem_limit: 900m
+    pids_limit: 500
+    tmpfs: ["/tmp:size=128m"] # files being uploaded; counts as memory
+    networks: [web, database]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
+      interval: 30s
+      start_period: 120s
+      start_interval: 3s
+    depends_on:
+      db: { condition: service_healthy }
+
+  db:
+    <<: *common
+    image: postgres:17-alpine
+    user: postgres
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      DB_PASSWORD: ${DB_PASSWORD}
+    mem_limit: 384m
+    pids_limit: 200
+    shm_size: 128m
+    tmpfs: ["/tmp", "/var/run/postgresql"]
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./deploy/create-database.sql:/docker-entrypoint-initdb.d/create-database.sql:ro # only runs when the volume is empty
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "lembra"]
+      interval: 10s
+      start_period: 60s
+      start_interval: 2s
+
+networks:
+  web:
+  database:
+    internal: true # no way in or out to the internet
+
+volumes:
+  data:
+  certificates:
+  proxy-config:

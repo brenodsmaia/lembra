@@ -10,10 +10,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.com.lembra.common.CalendarRules;
+import br.com.lembra.common.RuleException;
 import com.sun.net.httpserver.HttpServer;
 import jakarta.servlet.http.Cookie;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
@@ -22,6 +28,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.InputStreamSource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockMultipartFile;
@@ -29,6 +37,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -76,6 +85,10 @@ class ImportApiTest {
     MockMvc mvc;
     @Autowired
     JdbcClient sql;
+    @Autowired
+    TransactionTemplate transaction;
+
+    private static final InputStreamSource JPG = new ByteArrayResource(new byte[] {(byte) 0xFF, (byte) 0xD8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
 
     @Test
     void reviewsSavesAllOrNothingAndFlagsDuplicates() throws Exception {
@@ -132,11 +145,47 @@ class ImportApiTest {
     void zeroLimitAllowsNoPhotos() throws Exception {
         signUp("zero@teste.local");
         Long id = sql.sql("select id from broker where email = 'zero@teste.local'").query(Long.class).single();
-        var reader = new PhotoReader(sql, "test-key", "http://127.0.0.1:" + ai.getAddress().getPort(), "model", 0);
-        byte[] jpg = new byte[20];
-        jpg[0] = (byte) 0xFF;
-        jpg[1] = (byte) 0xD8;
-        assertThatThrownBy(() -> reader.read(id, jpg)).hasMessageContaining("limite");
+        assertThatThrownBy(() -> photoReader(0, 200).read(id, JPG)).hasMessageContaining("limite de 0");
+    }
+
+    /** Simultaneous photos of different brokers cannot pass the total, which protects the bill. */
+    @Test
+    void totalLimitHoldsForAllBrokersTogether() throws Exception {
+        List<Long> ids = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            signUp("total" + i + "@teste.local");
+            ids.add(sql.sql("select id from broker where email = ?").param("total" + i + "@teste.local").query(Long.class).single());
+        }
+        int before = photosToday();
+        var refused = new AtomicInteger();
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (Long id : ids) threads.submit(() -> {
+                try {
+                    photoReader(40, before + 5).read(id, JPG); // one reader each, so only the database can hold the limit
+                } catch (RuleException e) {
+                    if (e.getMessage().contains("limite de fotos de hoje")) refused.incrementAndGet();
+                }
+                return null;
+            });
+        }
+        assertThat(refused).hasValue(7);
+        assertThat(photosToday()).isEqualTo(before + 5);
+    }
+
+    @Test
+    void hugePageNumberIsAnEmptyPage() throws Exception {
+        Cookie me = signUp("pagina@teste.local");
+        for (String list : List.of("people", "companies"))
+            for (int page : new int[] {Integer.MAX_VALUE, -1})
+                mvc.perform(get("/api/" + list).param("page", "" + page).cookie(me)).andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    private PhotoReader photoReader(int dailyLimit, int totalDailyLimit) {
+        return new PhotoReader(sql, transaction, "test-key", "http://127.0.0.1:" + ai.getAddress().getPort(), "model", dailyLimit, totalDailyLimit);
+    }
+
+    private int photosToday() {
+        return sql.sql("select coalesce(sum(count), 0) from photo_reading where day = ?").param(CalendarRules.today()).query(Integer.class).single();
     }
 
     @Test

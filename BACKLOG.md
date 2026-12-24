@@ -4,12 +4,9 @@ What is left to do, from highest to lowest priority in each block. When an item 
 
 ## Before opening to other brokers
 
-- [ ] Hosting with HTTPS
-- [ ] Automatic database backups, with a restore test
+- [ ] Create the AWS account and put Lembra online, following [docs/deploy-aws.md](docs/deploy-aws.md), including the first restore test there
 - [ ] Password recovery and email confirmation (needs an email service)
 - [ ] LGPD (Brazilian data protection law): privacy policy and account deletion
-
-- [ ] Attempt limit per internet address (IP) and maximum request size
 - [ ] Check the name Lembra at INPI (trademark office) and registro.br (domain registry)
 
 ## Known problems
@@ -17,6 +14,7 @@ What is left to do, from highest to lowest priority in each block. When an item 
 - [ ] New contact not saved yet: the phone's Back button closes the sheet and discards what was typed, without asking
 - [ ] The phone's Back button leaves the screen instead of closing "Ligar para quem?" (who to call) and "Lembretes" (reminders)
 - [ ] Late at night, in time zones behind Brasília (Manaus, Acre), today's schedule may appear empty
+- [ ] Online, one attacker holding about 1500 slow connections still blocks the site while the attack lasts (it comes back by itself). A limit of connections per address needs a firewall or a service such as Cloudflare in front
 - [ ] The screens have no automated tests
 - [ ] Quick entry froze once in a phone-size test after discarding a list; the cause is unknown and it did not happen again
 - [ ] Names starting with an accent ("Ângela") are listed after the letter Z
@@ -52,6 +50,7 @@ Proposed by an agent playing the role of a broker. They are hypotheses, to be co
 
 ## Done
 
+- [x] Ready for the internet: HTTPS, invite code, limits against abuse, daily backups and a restore script
 - [x] Daily schedule, calendar, configurable intervals and birthdays
 - [x] People and Companies separated, with one account per broker
 - [x] Import by spreadsheet and quick typing, with review

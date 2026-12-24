@@ -1,29 +1,39 @@
 package br.com.lembra.auth;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/** Blocks an email for 15 minutes after 10 wrong passwords. Kept in the memory of each server. */
+/**
+ * Limits wrong passwords in three ways:
+ * - per email and address: stops someone guessing one account's password, without locking its owner out elsewhere;
+ * - per address: stops one address trying a common password on many accounts. Higher, because an office or a mobile
+ *   carrier puts many people behind one address;
+ * - per email: slows down guessing from many addresses. Much higher, because reaching it locks the owner out too.
+ */
 @Component
 class LoginThrottle {
-    private static final int MAX_ATTEMPTS = 10;
-    private static final Duration WINDOW = Duration.ofMinutes(15);
+    private final AttemptCounter byAddress;
+    private final AttemptCounter byEmailAndAddress;
+    private final AttemptCounter byEmail;
 
-    private record Failures(int count, Instant since) {
-        boolean expired() { return since.plus(WINDOW).isBefore(Instant.now()); }
+    LoginThrottle(@Value("${lembra.login.attempts-per-email-and-address}") int perEmailAndAddress,
+                  @Value("${lembra.login.attempts-per-address}") int perAddress,
+                  @Value("${lembra.login.attempts-per-email}") int perEmail) {
+        byAddress = new AttemptCounter("login from one address", perAddress, System::currentTimeMillis);
+        byEmailAndAddress = new AttemptCounter("login to one account from one address", perEmailAndAddress, System::currentTimeMillis);
+        byEmail = new AttemptCounter("login to one account from many addresses", perEmail, System::currentTimeMillis);
     }
 
-    private final Map<String, Failures> byEmail = new ConcurrentHashMap<>();
-
-    /** Counts before checking the password, so concurrent requests respect the limit too. */
-    boolean allowed(String email) {
-        if (byEmail.size() > 10_000) byEmail.values().removeIf(Failures::expired);
-        return byEmail.merge(email, new Failures(1, Instant.now()),
-                (current, next) -> current.expired() ? next : new Failures(current.count + 1, current.since)).count <= MAX_ATTEMPTS;
+    /** The order matters: an attempt blocked by one limit does not count for the next, so a single address cannot reach the limit per email. */
+    void attempt(String email, String address) {
+        byAddress.attempt(address);
+        byEmailAndAddress.attempt(email + " " + address);
+        byEmail.attempt(email);
     }
 
-    void reset(String email) { byEmail.remove(email); }
+    /** Only wrong passwords count, except per email: there, logging in without end is limited too, because each check is slow on purpose. */
+    void succeeded(String email, String address) {
+        byAddress.forgive(address);
+        byEmailAndAddress.forgive(email + " " + address);
+    }
 }

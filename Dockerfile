@@ -14,9 +14,11 @@ COPY backend/src ./src
 COPY --from=front /front/dist ./src/main/resources/static
 RUN mvn -q -B package -DskipTests
 
-FROM eclipse-temurin:21-jre-alpine
+# Runs on Java 25: on 21, a few hundred visitors sending data very slowly block everyone else (virtual threads get stuck while waiting)
+FROM eclipse-temurin:25-jre-alpine
 RUN adduser -D lembra
 USER lembra
 COPY --from=back /back/target/lembra-*.jar /app.jar
 EXPOSE 8080
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app.jar"]
+ENV JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75
+ENTRYPOINT ["java", "-jar", "/app.jar"]

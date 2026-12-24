@@ -22,6 +22,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-${DB_SENHA:-crm}}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # empty = photo reading is off
       PHOTOS_PER_DAY: ${PHOTOS_PER_DAY:-${FOTOS_POR_DIA:-40}}
+      PHOTOS_PER_DAY_TOTAL: ${PHOTOS_PER_DAY_TOTAL:-200}
+      INVITE_CODE: ${INVITE_CODE:-} # empty = anyone who opens the page can create an account
       SECURE_COOKIE: ${SECURE_COOKIE:-${COOKIE_SEGURO:-false}}
     ports: ["${BIND_ADDRESS:-${ACESSO:-0.0.0.0}}:8080:8080"] # open to the local network; BIND_ADDRESS=127.0.0.1 in .env restricts it to this computer
     depends_on:
