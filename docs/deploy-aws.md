@@ -5,7 +5,7 @@ One small server in São Paulo runs everything: the site with HTTPS, the app and
 **Before you start**
 
 - Only you can do these steps: they create an account in your name, with your card, and passwords that nobody else should see. Do not paste passwords, codes or the `.env` file in chats, emails or GitHub (this repository is public).
-- **Use only made-up clients online for now.** Real client data needs a privacy policy and account deletion first (LGPD, the Brazilian data protection law). See [BACKLOG.md](../BACKLOG.md).
+- **Use only made-up clients online for now.** Real client data needs a finished privacy policy first (LGPD, the Brazilian data protection law): today's is a draft, with gaps to fill in and a legal review to do. See [BACKLOG.md](../BACKLOG.md).
 - **There is no password recovery yet.** Whoever forgets the password loses access to the account, so keep it in a password manager.
 - AWS changes its screens often. If a name here is different, look for the closest one.
 
@@ -142,9 +142,7 @@ A backup only counts after it has been restored once. Do it now and then once a 
 
 Check that the numbers make sense. They add up the clients of every account, so they only match the site while there is a single account.
 
-To bring a backup back for real, use `replace` instead of `test`. The site stops for about a minute and may take a few more seconds to answer after the script says "Done". The previous data stays in a database with the name shown at the end. Once all is well, delete it with `docker compose exec db dropdb -U postgres THAT-NAME`.
-
-Restoring also brings back the accounts deleted after that backup. Delete them again: their owners asked for it.
+To bring a backup back for real, use `replace` instead of `test`. The site stops for about a minute and may take a few more seconds to answer after the script says "Done". The previous data stays in a database with the name shown at the end. First [delete again the accounts that came back](#deleting-accounts-again-after-a-restore). Once all is well, delete it with `docker compose exec db dropdb -U postgres THAT-NAME`.
 
 **If the server is lost**, repeat steps 4 to 6 (pointing the domain to the new address), then copy the latest backup from S3 and use `restore.sh replace`.
 
@@ -170,6 +168,19 @@ The site is down for about a minute at the end. Ubuntu installs its security fix
     docker compose up -d --no-build
 
 If the update changed the database (it added a file to `backend/src/main/resources/db/migration`), also run `restore.sh replace` with the backup made just before the update: `ls -lt /var/backups/lembra` shows them, newest first. Whatever was saved after that backup is lost.
+
+## Deleting accounts again after a restore
+
+`restore.sh replace` also brings back the accounts deleted after that backup. Delete them again: their owners asked for it, and the privacy policy promises it. Do this before deleting the previous data, because the accounts to delete are the ones missing from it. Replace `THAT-NAME` (the database shown at the end of the restore) and `ID`:
+
+    sudo -i
+    cd /opt/lembra
+    accounts() { docker compose exec -T db psql -U postgres -qAt -d "$1" -c 'select id, email from broker'; }
+    accounts THAT-NAME > /root/before.txt && accounts lembra | grep -vxFf /root/before.txt     # lists id|email; nothing = none to delete
+    docker compose exec db psql -U postgres -d lembra -c 'delete from broker where id = ID'     # once for each; its contacts go too
+    rm /root/before.txt
+
+Without the previous data, as when the server is lost, there is no such list. Only accounts deleted since that backup come back, normally one day's worth: delete them when their owners tell you.
 
 ## Changing the secrets
 

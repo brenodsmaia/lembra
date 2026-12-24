@@ -6,7 +6,10 @@ What is left to do, from highest to lowest priority in each block. When an item 
 
 - [ ] Create the AWS account and put Lembra online, following [docs/deploy-aws.md](docs/deploy-aws.md), including the first restore test there
 - [ ] Password recovery and email confirmation (needs an email service)
-- [ ] LGPD (Brazilian data protection law): privacy policy and account deletion
+- [ ] LGPD (Brazilian data protection law): fill in every `[PREENCHER: ...]` of the privacy policy (`frontend/src/policy.ts`) and have a lawyer review it
+- [ ] Ask the lawyer whether access records must be kept for 6 months (Marco Civil da Internet, art. 15). Lembra does not keep them today
+- [ ] Ask the lawyer whether being the client of a health insurer is sensitive data, and whether Lembra needs a contract with each broker
+- [ ] Once online, check that the server matches the policy: region, disk encryption and the S3 expiry rule. Delete leftover copies of the data (`lembra_before_*` databases, `/root/*.dump`, the backup from before the English version)
 - [ ] Check the name Lembra at INPI (trademark office) and registro.br (domain registry)
 
 ## Known problems
@@ -50,6 +53,7 @@ Proposed by an agent playing the role of a broker. They are hypotheses, to be co
 
 ## Done
 
+- [x] Account deletion in "Minha conta", and the privacy policy page (still a draft)
 - [x] Ready for the internet: HTTPS, invite code, limits against abuse, daily backups and a restore script
 - [x] Daily schedule, calendar, configurable intervals and birthdays
 - [x] People and Companies separated, with one account per broker

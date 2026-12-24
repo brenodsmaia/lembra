@@ -115,6 +115,7 @@ export const api = {
   authOptions: () => request<{ inviteRequired: boolean }>('GET', '/api/auth/options'),
   register: (d: { name: string; email: string; password: string; inviteCode?: string }) => request<Broker>('POST', '/api/auth/register', d),
   logout: () => request<void>('POST', '/api/auth/logout'),
+  deleteAccount: (password: string) => request<void>('POST', '/api/auth/account/deletion', { password }),
 
   schedule: (from: string, to: string) => request<Schedule>('GET', `/api/schedule?from=${from}&to=${to}`),
   reminders: () => request<ReminderIntervals>('GET', '/api/reminders'),

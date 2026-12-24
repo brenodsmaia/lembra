@@ -2,7 +2,7 @@
 
 A CRM for health insurance brokers in Brazil: people and company records, a daily task list, and a calendar with follow-up and birthday reminders. Each broker has an account and sees only their own contacts.
 
-The code, database and documentation are in English, except the already applied migrations (V1 to V5) and `crm.html`, the original prototype. The interface is in Brazilian Portuguese on purpose, because that is what its users speak: screens, messages, page addresses (`/pessoas`, `/empresas`, `/importar`), sample data and the spreadsheet template.
+The code, database and documentation are in English, except the already applied migrations (V1 to V5) and `crm.html`, the original prototype. The interface is in Brazilian Portuguese on purpose, because that is what its users speak: screens, messages, page addresses (such as `/pessoas` and `/conta`), the privacy policy, sample data and the spreadsheet template.
 
 ## Run it
 
@@ -51,7 +51,7 @@ Tests: `cd backend && mvn test` (uses Docker to create a temporary PostgreSQL).
 
 It is a single backend, split into modules (one package each):
 
-- `auth`: accounts, login and security
+- `auth`: accounts (including their deletion), login and security
 - `people` and `companies`: one module, one class and one table for each
 - `reminders`: how many months between reminders
 - `schedule`: merges people and companies into the tasks of the day and month
@@ -76,7 +76,7 @@ Photo reading uses Anthropic's Claude API and is **off** by default. To turn it 
     ANTHROPIC_API_KEY=your-key
     PHOTOS_PER_DAY=40
 
-Then run `docker compose up -d` again. Each photo is charged to the key's account; `PHOTOS_PER_DAY` limits use per broker and `PHOTOS_PER_DAY_TOTAL` limits all brokers together. The CRM does not store the photo, but it is sent to Anthropic with clients' personal data: include that in the privacy policy. The default model (Claude Opus 5.6) requires Anthropic to retain the data for 30 days.
+Then run `docker compose up -d` again. Each photo is charged to the key's account; `PHOTOS_PER_DAY` limits use per broker and `PHOTOS_PER_DAY_TOTAL` limits all brokers together. The CRM does not store the photo, but it is sent to Anthropic with clients' personal data. The default model (Claude Opus 5.6) requires Anthropic to retain the data for 30 days. The privacy policy says both: before turning photos on, fill in its gap about sending data abroad, and correct the 30 days if you change `AI_MODEL`.
 
 ## Schedule rules
 
@@ -84,6 +84,12 @@ Then run `docker compose up -d` again. Each photo is charged to the key's accoun
 - When no date is given, the last contact is the plan date (client) or today (lead).
 - The date of birth can be just day and month, for when the year is unknown. With the year, the schedule shows the age.
 - "Dei parabéns" (I congratulated them) counts for the year and does not change the last contact.
+
+## Privacy and account deletion
+
+**Minha conta** (`/conta`) lets a broker delete the account and every contact in it, after typing the password. It is immediate and cannot be undone. Backups keep the data for about six weeks more; after restoring one, [delete those accounts again](docs/deploy-aws.md#deleting-accounts-again-after-a-restore).
+
+The privacy policy is at `/privacidade`, open to anyone, and its text is in `frontend/src/policy.ts`. **It is a draft.** What only the owner can answer is marked `[PREENCHER: ...]` ("fill in"), and the page shows a draft notice until none is left. It describes the AWS installation, so update it whenever the data stored, the services used or the backup rules change.
 
 ## Upgrading from the Portuguese version
 
@@ -129,7 +135,7 @@ The old version does not work with the renamed tables. To go back, keep the new 
 
 [docs/deploy-aws.md](docs/deploy-aws.md) explains, step by step, how to put Lembra on a small AWS server, with HTTPS, an invite code for new accounts, daily backups and a tested restore. It uses `compose.prod.yaml` and the files in `deploy/`. Never open the local version (`compose.yaml`) to the internet.
 
-Until these exist, use only made-up clients online:
+Until these are done, use only made-up clients online:
 
 - Password recovery and email confirmation (they need an email service).
-- LGPD (the Brazilian data protection law): privacy policy and account deletion.
+- LGPD (the Brazilian data protection law): fill in the gaps of the privacy policy and have a lawyer review it.
