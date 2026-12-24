@@ -68,6 +68,12 @@ class EmailLinkTest {
     TransactionTemplate transaction;
     @Autowired
     BrokerSessions sessions;
+    @Autowired
+    BrokerRepository brokers;
+    @Autowired
+    AccountTokens tokens;
+    @Autowired
+    Mailer mailer;
 
     private String address;
 
@@ -91,7 +97,7 @@ class EmailLinkTest {
     void accountFromBeforeV7LogsInConfirmsAndRecoversThePassword() throws Exception {
         Cookie me = login("antiga@teste.local", OLD);
         accountIsConfirmed(me, false);
-        send(RESEND, me, "{}").andExpect(status().isAccepted());
+        resend(me, "antiga@teste.local").andExpect(status().isAccepted());
         send(CONFIRM, me, token(smtp.next().secret())).andExpect(status().isNoContent());
         accountIsConfirmed(me, true);
         reset(forgot("antiga@teste.local"), NEW).andExpect(status().isNoContent());
@@ -170,24 +176,111 @@ class EmailLinkTest {
     }
 
     @Test
-    void newerLinkCancelsTheEarlierOneAndLinksExpire() throws Exception {
+    void earlierLinksWorkUntilOneIsUsedAndLinksExpire() throws Exception {
         Cookie me = signUp("prazo@teste.local");
         String first = smtp.next().secret();
-        send(RESEND, me, "{}").andExpect(status().isAccepted());
+        resend(me, "prazo@teste.local").andExpect(status().isAccepted());
         String second = smtp.next().secret();
-        confirmIsRefused(me, first);
         assertThat(secondsLeft("prazo@teste.local")).isBetween(7 * 86400 - 60, 7 * 86400);
         expire("prazo@teste.local");
         confirmIsRefused(me, second);
-        send(RESEND, me, "{}").andExpect(status().isAccepted());
-        send(CONFIRM, me, token(smtp.next().secret())).andExpect(status().isNoContent());
+        assertThat(tokens("prazo@teste.local", "EMAIL")).hasSize(2);
+        resend(me, "prazo@teste.local").andExpect(status().isAccepted());
+        String third = smtp.next().secret();
+        assertThat(tokens("prazo@teste.local", "EMAIL")).hasSize(1); // the expired ones are gone
+        resend(me, "prazo@teste.local").andExpect(status().isAccepted());
+        String fourth = smtp.next().secret();
+        confirmIsRefused(me, first);
+        send(CONFIRM, me, token(third)).andExpect(status().isNoContent());
+        confirmIsRefused(me, fourth);
 
         String old = forgot("prazo@teste.local"), current = forgot("prazo@teste.local");
-        resetIsRefused(old);
         assertThat(secondsLeft("prazo@teste.local")).isBetween(3600 - 60, 3600);
         expire("prazo@teste.local");
         resetIsRefused(current);
         login("prazo@teste.local", OLD);
+        resetIsRefused(old);
+        old = forgot("prazo@teste.local");
+        current = forgot("prazo@teste.local");
+        reset(old, NEW).andExpect(status().isNoContent());
+        resetIsRefused(current);
+        login("prazo@teste.local", NEW);
+    }
+
+    /** With a mail server that hangs, invented addresses must neither fill the queue nor use up the limit for everyone. */
+    @Test
+    void inventedAddressesDoNotStopRealEmails(CapturedOutput log) throws Exception {
+        confirmed("presa@teste.local");
+        confirmed("real@teste.local");
+        smtp.silent = true;
+        try {
+            ask("presa@teste.local").andExpect(status().isAccepted());
+            for (int i = 0; i < 400; i++) {
+                address = "10.11.0." + i / 20;
+                ask("inventado" + i + "@teste.local").andExpect(status().isAccepted());
+            }
+        } finally {
+            smtp.silent = false;
+        }
+        address = "10.11.1.1";
+        ask("real@teste.local").andExpect(status().isAccepted());
+        assertThat(smtp.next().recipients()).containsExactly("real@teste.local");
+        assertThat(log.getAll()).doesNotContain("Too many emails waiting");
+    }
+
+    @Test
+    void theLimitForEveryoneCountsOnlyWhatIsSentAndSkipsInSilence(CapturedOutput log) throws Exception {
+        confirmed("total@teste.local");
+        var emails = new AccountEmails(brokers, tokens, new EmailLinkThrottle(1, 1, 1, 1, 1, 2, 1), mailer, "https://crm.teste.local");
+        for (int i = 0; i < 10; i++) emails.sendPasswordLink("inventado" + i + "@teste.local");
+        for (int i = 0; i < 3; i++) emails.sendPasswordLink("total@teste.local");
+        emails.stop(); // waits for the queue
+        assertThat(smtp.mails).hasSize(2);
+        assertThat(tokens("total@teste.local", "PASSWORD")).hasSize(2);
+        assertThat(log.getAll()).containsOnlyOnce("Could not send an email: TooManyAttemptsException").doesNotContain("total@teste.local");
+    }
+
+    /** Someone who keeps asking for a new password for this address, even from the same network. */
+    @Test
+    void strangersCannotUseUpTheOwnersResend() throws Exception {
+        Cookie me = signUp("dona@teste.local");
+        smtp.next();
+        String own = address;
+        for (int i = 0; i < 10; i++) {
+            address = i < 5 ? own : "10.12.0.1";
+            ask("dona@teste.local").andExpect(status().isAccepted());
+        }
+        address = own;
+        ask("dona@teste.local").andExpect(status().isTooManyRequests());
+        resend(me, "dona@teste.local").andExpect(status().isAccepted());
+        assertThat(smtp.next().text()).contains("/confirmar-email#");
+    }
+
+    @Test
+    void signingUpAgainAndAgainDoesNotFloodTheMailbox() throws Exception {
+        Cookie me = null;
+        for (int i = 0; i < 5; i++) {
+            sql.sql("delete from broker where email = 'vitima@teste.local'").update();
+            me = signUp("vitima@teste.local");
+            if (i < 3) smtp.next();
+        }
+        resend(me, "vitima@teste.local").andExpect(status().isAccepted());
+        smtp.next();
+        assertThat(smtp.mails).isEmpty(); // the emails leave in order, so the two skipped ones would have come before
+        assertThat(tokens("vitima@teste.local", "EMAIL")).hasSize(1);
+    }
+
+    @Test
+    void resendIsOnlyForTheAccountOnTheScreen() throws Exception {
+        signUp("tela1@teste.local");
+        Cookie second = signUp("tela2@teste.local");
+        smtp.next();
+        smtp.next();
+        for (int i = 0; i < 6; i++) resend(second, "tela1@teste.local").andExpect(status().isUnauthorized()); // never counts
+        send(RESEND, second, "{}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.fields.brokerId").exists());
+        resend(second, "tela2@teste.local").andExpect(status().isAccepted());
+        assertThat(smtp.next().recipients()).containsExactly("tela2@teste.local");
+        assertThat(smtp.mails).isEmpty();
     }
 
     @Test
@@ -210,7 +303,7 @@ class EmailLinkTest {
         confirmIsRefused(owner, secret);
         send(CONFIRM, owner, "{}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.fields.token").exists());
         confirmIsRefused(owner, forgot("certa@teste.local"));
-        send(RESEND, owner, "{}").andExpect(status().isAccepted());
+        resend(owner, "certa@teste.local").andExpect(status().isAccepted());
         ask("certa@teste.local").andExpect(status().isAccepted());
         assertThat(smtp.next().text()).contains("/nova-senha#"); // nothing for the confirmation asked just before
     }
@@ -230,6 +323,22 @@ class EmailLinkTest {
         List<Integer> answers = concurrently(8, i -> reset(secret, "senha-numero-" + i));
         assertThat(answers).containsOnlyOnce(204).containsOnly(204, 400);
         login("corrida@teste.local", "senha-numero-" + answers.indexOf(204));
+    }
+
+    @Test
+    void simultaneousUseOfDifferentLinksWorksOnce() throws Exception {
+        Cookie me = signUp("corrida2@teste.local");
+        List<String> links = new ArrayList<>(List.of(smtp.next().secret()));
+        for (int i = 0; i < 3; i++) {
+            resend(me, "corrida2@teste.local").andExpect(status().isAccepted());
+            links.add(smtp.next().secret());
+        }
+        assertThat(concurrently(4, i -> send(CONFIRM, me, token(links.get(i))))).containsOnlyOnce(204).containsOnly(204, 400);
+        links.clear();
+        for (int i = 0; i < 4; i++) links.add(forgot("corrida2@teste.local"));
+        List<Integer> answers = concurrently(4, i -> reset(links.get(i), "senha-numero-" + i));
+        assertThat(answers).containsOnlyOnce(204).containsOnly(204, 400);
+        login("corrida2@teste.local", "senha-numero-" + answers.indexOf(204));
     }
 
     @Test
@@ -298,10 +407,10 @@ class EmailLinkTest {
         Cookie me = signUp("reenvio@teste.local");
         smtp.next();
         for (int i = 0; i < 5; i++) {
-            send(RESEND, me, "{}").andExpect(status().isAccepted());
+            resend(me, "reenvio@teste.local").andExpect(status().isAccepted());
             smtp.next();
         }
-        send(RESEND, me, "{}").andExpect(status().isTooManyRequests());
+        resend(me, "reenvio@teste.local").andExpect(status().isTooManyRequests());
         for (int i = 0; i < 49; i++) reset("palpite" + i, NEW).andExpect(status().isBadRequest()); // the first of the 50 confirmed the email above
         reset("palpite", NEW).andExpect(status().isTooManyRequests());
         send(CONFIRM, me, token("palpite")).andExpect(status().isTooManyRequests());
@@ -356,6 +465,11 @@ class EmailLinkTest {
 
     private ResultActions ask(String email) throws Exception { return send(FORGOT, null, "{'email':'" + email + "'}"); }
 
+    /** "email" is the account on the screen. */
+    private ResultActions resend(Cookie session, String email) throws Exception {
+        return send(RESEND, session, "{'brokerId':" + sql.sql("select id from broker where email = ?").param(email).query(Long.class).single() + "}");
+    }
+
     private ResultActions reset(String secret, String password) throws Exception {
         return send(RESET, null, "{'token':'" + secret + "','password':'" + password + "'}");
     }
@@ -383,7 +497,7 @@ class EmailLinkTest {
     }
 
     private int secondsLeft(String email) {
-        return sql.sql("select extract(epoch from expires_at - now())::int from account_token where broker_id = (select id from broker where email = ?)")
+        return sql.sql("select extract(epoch from max(expires_at) - now())::int from account_token where broker_id = (select id from broker where email = ?)")
                 .param(email).query(Integer.class).single();
     }
 

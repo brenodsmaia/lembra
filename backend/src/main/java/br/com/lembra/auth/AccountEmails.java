@@ -3,6 +3,8 @@ package br.com.lembra.auth;
 import br.com.lembra.auth.AccountTokens.Purpose;
 import jakarta.annotation.PreDestroy;
 import java.net.URI;
+import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.RejectedExecutionException;
@@ -56,15 +58,17 @@ class AccountEmails {
 
     private final BrokerRepository brokers;
     private final AccountTokens tokens;
+    private final EmailLinkThrottle throttle;
     private final Mailer mailer;
     private final String site;
-    // One at a time, so the last email to arrive is the one whose link still works.
-    private final ThreadPoolExecutor queue = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(200),
-            Thread.ofPlatform().name("email").daemon().factory());
+    // Apart, so that while the mail server is slow, a flood of invented addresses does not push real emails out of the queue.
+    private final ThreadPoolExecutor lookups = queue("email-lookup");
+    private final ThreadPoolExecutor sending = queue("email");
 
-    AccountEmails(BrokerRepository brokers, AccountTokens tokens, Mailer mailer, @Value("${lembra.site-url}") String site) {
+    AccountEmails(BrokerRepository brokers, AccountTokens tokens, EmailLinkThrottle throttle, Mailer mailer, @Value("${lembra.site-url}") String site) {
         this.brokers = brokers;
         this.tokens = tokens;
+        this.throttle = throttle;
         this.mailer = mailer;
         this.site = site.strip().replaceAll("/+$", "");
         if (mailer.enabled() && !isAddress(this.site))
@@ -75,15 +79,21 @@ class AccountEmails {
 
     /** Only a confirmed email gets it: a mistyped one belongs to a stranger, who must not reach the clients' data. */
     void sendPasswordLink(String email) {
-        inBackground(() -> {
-            var broker = brokers.findByEmail(email).filter(b -> b.emailConfirmedAt != null);
-            if (broker.isPresent()) send(broker.get(), Purpose.PASSWORD, "Crie uma senha nova no Lembra", PASSWORD_TEXT, "/nova-senha#");
+        inBackground(lookups, () -> {
+            if (confirmed(email).isEmpty()) return null;
+            inBackground(sending, () -> {
+                var broker = confirmed(email); // again, because the account may have changed while waiting
+                if (broker.isPresent()) send(broker.get(), Purpose.PASSWORD, "Crie uma senha nova no Lembra", PASSWORD_TEXT, "/nova-senha#");
+                return null;
+            });
             return null;
         });
     }
 
+    private Optional<Broker> confirmed(String email) { return brokers.findByEmail(email).filter(b -> b.emailConfirmedAt != null); }
+
     void sendConfirmation(Long brokerId) {
-        inBackground(() -> {
+        inBackground(sending, () -> {
             var broker = brokers.findById(brokerId).filter(b -> b.emailConfirmedAt == null);
             if (broker.isPresent()) send(broker.get(), Purpose.EMAIL, "Confirme seu e-mail no Lembra", CONFIRMATION_TEXT, "/confirmar-email#");
             return null;
@@ -91,11 +101,16 @@ class AccountEmails {
     }
 
     private void send(Broker broker, Purpose purpose, String subject, String text, String page) throws Exception {
+        throttle.send();
         String link = site + page + tokens.issue(broker.id, purpose);
         mailer.send(broker.email, subject, text.replace("{link}", link).replace("{site}", site));
     }
 
-    private void inBackground(Callable<Void> work) {
+    private static ThreadPoolExecutor queue(String name) {
+        return new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(200), Thread.ofPlatform().name(name).daemon().factory());
+    }
+
+    private void inBackground(ThreadPoolExecutor queue, Callable<Void> work) {
         if (!enabled()) return;
         try {
             queue.execute(() -> {
@@ -124,7 +139,9 @@ class AccountEmails {
 
     @PreDestroy
     void stop() throws InterruptedException {
-        queue.shutdown();
-        if (!queue.awaitTermination(5, TimeUnit.SECONDS)) queue.shutdownNow();
+        for (var queue : List.of(lookups, sending)) { // in this order, because a lookup may still ask to send
+            queue.shutdown();
+            if (!queue.awaitTermination(5, TimeUnit.SECONDS)) queue.shutdownNow();
+        }
     }
 }

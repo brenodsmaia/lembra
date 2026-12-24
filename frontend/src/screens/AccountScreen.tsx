@@ -41,7 +41,7 @@ export function AccountScreen(props: DeletionProps) {
                 <Typography sx={{ fontWeight: 600 }}>{me.name}</Typography>
                 <Typography color="textSecondary">{me.email}</Typography>
               </Box>
-              <EmailStatus email={me.email} />
+              <EmailStatus me={me} />
               <PrivacyLink />
             </Stack>
           </Card>
@@ -60,7 +60,7 @@ export function AccountScreen(props: DeletionProps) {
 }
 
 /** Nothing while the server does not say, or if it does not send emails. */
-function EmailStatus({ email }: { email: string }) {
+function EmailStatus({ me }: { me: Broker }) {
   const status = useEmailStatus();
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -74,7 +74,7 @@ function EmailStatus({ email }: { email: string }) {
     setSending(true);
     setError('');
     try {
-      await api.resendConfirmation();
+      await api.resendConfirmation(me.id);
       setSent(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Algo deu errado. Tente de novo.');
@@ -100,7 +100,7 @@ function EmailStatus({ email }: { email: string }) {
       <div>
         <div role="status">
           {sent && <Typography ref={answer} variant="body2" tabIndex={-1} sx={{ fontWeight: 600, outline: 'none' }}>
-            Pronto. O link chega em {email} em alguns minutos e vale por 7 dias. Veja também a caixa de spam.
+            Pronto. O link chega em {me.email} em alguns minutos e vale por 7 dias. Veja também a caixa de spam.
           </Typography>}
         </div>
         {!sent && <Button variant="outlined" loading={sending} onClick={resend} sx={{ minHeight: 44, px: 2.5 }}>Enviar outro link</Button>}

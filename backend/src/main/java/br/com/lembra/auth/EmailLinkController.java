@@ -6,8 +6,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -28,6 +30,8 @@ class EmailLinkController {
     record ResetRequest(String token, @NewPassword String password) {}
 
     record ConfirmRequest(String token) {}
+
+    record ResendRequest(@NotNull(message = "Recarregue a página e tente de novo.") Long brokerId) {}
 
     private final AccountEmails emails;
     private final AccountTokens tokens;
@@ -89,12 +93,16 @@ class EmailLinkController {
         });
     }
 
-    /** Another confirmation link. An email already confirmed gets the same answer and no message. */
+    /**
+     * Another confirmation link. An email already confirmed gets the same answer and no message.
+     * brokerId is the account on the screen; if another tab logged in to a different one, the answer is 401, as in the account deletion.
+     */
     @PostMapping("/email/confirmation")
-    @ResponseStatus(HttpStatus.ACCEPTED)
-    void resend(@AuthenticationPrincipal LoggedInBroker me, HttpServletRequest req) {
-        throttle.request(me.email(), ClientAddress.of(req));
+    ResponseEntity<Void> resend(@AuthenticationPrincipal LoggedInBroker me, @Valid @RequestBody ResendRequest data) {
+        if (!data.brokerId.equals(me.id())) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        throttle.resend(me.email());
         emails.sendConfirmation(me.id());
+        return ResponseEntity.accepted().build();
     }
 
     private static RuleException passwordLinkRefused() {

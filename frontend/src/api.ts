@@ -119,7 +119,7 @@ export const api = {
   forgotPassword: (email: string) => request<void>('POST', '/api/auth/password/forgot', { email }),
   resetPassword: (token: string, password: string) => request<void>('POST', '/api/auth/password/reset', { token, password }),
   confirmEmail: (token: string) => request<void>('POST', '/api/auth/email/confirm', { token }),
-  resendConfirmation: () => request<void>('POST', '/api/auth/email/confirmation'),
+  resendConfirmation: (brokerId: number) => request<void>('POST', '/api/auth/email/confirmation', { brokerId }),
   account: () => request<{ emailConfirmed: boolean; emailEnabled: boolean }>('GET', '/api/auth/account'),
   deleteAccount: (brokerId: number, password: string) => request<void>('POST', '/api/auth/account/deletion', { brokerId, password }),
 

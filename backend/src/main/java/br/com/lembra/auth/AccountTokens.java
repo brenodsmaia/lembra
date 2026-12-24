@@ -10,7 +10,7 @@ import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-/** The secrets inside the links sent by email. Each broker has at most one per purpose, so expired ones do not pile up. */
+/** The secrets inside the links sent by email. A new link does not cancel the earlier ones: its email may never arrive. */
 @Component
 class AccountTokens {
     enum Purpose {
@@ -26,14 +26,13 @@ class AccountTokens {
 
     AccountTokens(JdbcClient db) { this.db = db; }
 
-    /** Cancels the earlier link of the same purpose. Hexadecimal, because some mail programs cut a "-" or "_" off the end of a link. */
+    /** Hexadecimal, because some mail programs cut a "-" or "_" off the end of a link. */
     String issue(Long brokerId, Purpose purpose) {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         String secret = HexFormat.of().formatHex(bytes);
-        db.sql("""
-                insert into account_token (hash, broker_id, purpose, expires_at) values (:hash, :id, :purpose, now() + make_interval(secs => :seconds))
-                on conflict (broker_id, purpose) do update set hash = excluded.hash, expires_at = excluded.expires_at""")
+        db.sql("delete from account_token where broker_id = :id and expires_at <= now()").param("id", brokerId).update(); // so they do not pile up
+        db.sql("insert into account_token (hash, broker_id, purpose, expires_at) values (:hash, :id, :purpose, now() + make_interval(secs => :seconds))")
                 .param("hash", hash(secret)).param("id", brokerId).param("purpose", purpose.name()).param("seconds", purpose.validity.toSeconds()).update();
         return secret;
     }
@@ -43,12 +42,17 @@ class AccountTokens {
                 .param("hash", hash(secret)).param("purpose", purpose.name()).query(Long.class).optional();
     }
 
-    /** Spends the link, only if it belongs to this broker. Call it in a transaction; of simultaneous calls, only one gets true. */
+    /**
+     * Spends the link, and with it the broker's others of the same purpose, only if it belongs to this broker.
+     * Call it in a transaction; of simultaneous calls, even with different links, only one gets true.
+     */
     boolean consume(String secret, Purpose purpose, Long brokerId) {
-        // Locks the broker first, as the account deletion does. The opposite order could deadlock.
+        // Makes simultaneous calls wait here, so the next command sees what the first one deleted. The account deletion locks in this order too.
         db.sql("select id from broker where id = :id for update").param("id", brokerId).query(Long.class).optional();
-        return db.sql("delete from account_token where hash = :hash and purpose = :purpose and broker_id = :id and expires_at > now()")
-                .param("hash", hash(secret)).param("purpose", purpose.name()).param("id", brokerId).update() == 1;
+        return db.sql("""
+                delete from account_token where broker_id = :id and purpose = :purpose
+                and exists (select 1 from account_token where hash = :hash and broker_id = :id and purpose = :purpose and expires_at > now())""")
+                .param("hash", hash(secret)).param("purpose", purpose.name()).param("id", brokerId).update() > 0;
     }
 
     void deleteAll(Long brokerId) {

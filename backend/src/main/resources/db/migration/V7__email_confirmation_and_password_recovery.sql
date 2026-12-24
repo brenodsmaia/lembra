@@ -5,6 +5,6 @@ create table account_token (
     hash        varchar(64)  primary key,
     broker_id   bigint       not null references broker (id) on delete cascade,
     purpose     varchar(20)  not null check (purpose in ('PASSWORD', 'EMAIL')),
-    expires_at  timestamptz  not null,
-    unique (broker_id, purpose) -- a new link replaces the earlier one
+    expires_at  timestamptz  not null
 );
+create index account_token_broker on account_token (broker_id);

@@ -38,6 +38,6 @@ class MailerTest {
         assertThat(mailer(" ", "", true).enabled()).isFalse();
         assertThatThrownBy(() -> mailer("127.0.0.1", "", true)).hasMessageContaining("MAIL_FROM");
         for (String site : new String[] {"", "crm.example.com", "javascript:alert(1)", "https://", "https://crm.example.com/#x"})
-            assertThatThrownBy(() -> new AccountEmails(null, null, mailer("127.0.0.1", "crm@teste.local", true), site)).as(site).hasMessageContaining("SITE_URL");
+            assertThatThrownBy(() -> new AccountEmails(null, null, null, mailer("127.0.0.1", "crm@teste.local", true), site)).as(site).hasMessageContaining("SITE_URL");
     }
 }

@@ -75,7 +75,8 @@ class ApiTest {
         Cookie me = signUp("semcorreio@teste.local");
         mvc.perform(get("/api/auth/account").cookie(me)).andExpect(jsonPath("$.emailEnabled").value(false)).andExpect(jsonPath("$.emailConfirmed").value(false));
         send(post("/api/auth/password/forgot"), null, "{'email':'semcorreio@teste.local'}").andExpect(status().isAccepted());
-        send(post("/api/auth/email/confirmation"), me, "{}").andExpect(status().isAccepted());
+        long id = sql.sql("select id from broker where email = 'semcorreio@teste.local'").query(Long.class).single();
+        send(post("/api/auth/email/confirmation"), me, "{'brokerId':" + id + "}").andExpect(status().isAccepted());
         assertThat(sql.sql("select count(*) from account_token").query(Integer.class).single()).isZero();
         mvc.perform(get("/actuator/health")).andExpect(status().isOk());
     }

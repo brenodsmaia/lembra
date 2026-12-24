@@ -54,7 +54,9 @@ lembra.email-links: # see EmailLinkThrottle
   requests-per-email-and-address: 5
   requests-per-address: 20
   requests-per-email: 10
-  requests-total: 300
+  resends-per-email: 5
+  sign-ups-per-email: 3
+  sent-total: 300
   uses-per-address: 50
 
 # Password recovery and email confirmation. Without a mail server, both stay off.

@@ -46,17 +46,19 @@ class AuthController {
     private final SignUpGate signUpGate;
     private final BrokerSessions sessions;
     private final AccountEmails emails;
+    private final EmailLinkThrottle emailThrottle;
     private final HttpSessionSecurityContextRepository session = new HttpSessionSecurityContextRepository();
     private final String dummyHash;
 
     AuthController(BrokerRepository brokers, PasswordEncoder passwordEncoder, LoginThrottle throttle, SignUpGate signUpGate,
-                   BrokerSessions sessions, AccountEmails emails) {
+                   BrokerSessions sessions, AccountEmails emails, EmailLinkThrottle emailThrottle) {
         this.brokers = brokers;
         this.passwordEncoder = passwordEncoder;
         this.throttle = throttle;
         this.signUpGate = signUpGate;
         this.sessions = sessions;
         this.emails = emails;
+        this.emailThrottle = emailThrottle;
         this.dummyHash = passwordEncoder.encode("no-account");
     }
 
@@ -75,7 +77,7 @@ class AuthController {
         if (brokers.existsByEmail(email)) throw new RuleException("email", "Já existe uma conta com este e-mail.");
         try {
             Broker broker = brokers.saveAndFlush(new Broker(data.name.trim(), email, passwordEncoder.encode(data.password)));
-            emails.sendConfirmation(broker.id);
+            if (emailThrottle.allowsSignUpEmail(email)) emails.sendConfirmation(broker.id);
             return startSession(broker, req, res);
         } catch (DataIntegrityViolationException e) {
             throw new RuleException("email", "Já existe uma conta com este e-mail.");

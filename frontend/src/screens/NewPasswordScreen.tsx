@@ -77,7 +77,7 @@ function NewPassword({ secret, emailEnabled }: { secret: string; emailEnabled: b
         </Stack>
       ) : refused || !secret ? (
         <Stack spacing={2.5}>
-          {refused ? <Alert severity="warning">{refused} Se você recebeu mais de um link, só o mais novo funciona.</Alert>
+          {refused ? <Alert severity="warning">{refused}</Alert>
             : <Alert severity="info" role="note">Abra de novo o link que está no e-mail.</Alert>}
           <Stack spacing={1}>
             {emailEnabled && askAnother}

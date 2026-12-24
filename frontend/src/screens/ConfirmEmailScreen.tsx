@@ -65,7 +65,7 @@ function ConfirmEmail({ me, secret }: { me: Broker; secret: string }) {
   if (refused) return (
     <Step key="refused" title="Confirmar e-mail">
       <Alert severity="warning">
-        {refused} Se você recebeu mais de um, só o mais novo funciona. Se a conta aberta não é a sua, saia, entre na conta certa e abra o link de novo.
+        {refused} Se a conta aberta não é a sua, saia, entre na conta certa e abra o link de novo.
         {options?.emailEnabled && ' Se for a sua, veja em Minha conta se o e-mail já está confirmado ou peça outro link.'}
       </Alert>
       {options?.emailEnabled ? <Leave to="/conta">Ir para Minha conta</Leave> : <Leave />}
