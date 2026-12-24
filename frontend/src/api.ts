@@ -105,7 +105,7 @@ export const api = {
   remove: (kind: Kind, id: number) => request<void>('DELETE', `/api/${kind}/${id}`),
   logContact: (kind: Kind, id: number, date: string) => request<Contact>('PUT', `/api/${kind}/${id}/last-contact`, { date }),
   congratulate: (kind: Kind, id: number) => request<void>('PUT', `/api/${kind}/${id}/congratulations`),
-  undoCongratulate: (kind: Kind, id: number) => request<void>('DELETE', `/api/${kind}/${id}/congratulations`),
+  undoCongratulations: (kind: Kind, id: number) => request<void>('DELETE', `/api/${kind}/${id}/congratulations`),
 
   importOptions: () => request<{ photoEnabled: boolean }>('GET', '/api/imports'),
   readSpreadsheet: (a: File) => request<{ rows: ImportRow[]; ignoredColumns: string[] }>('POST', '/api/imports/spreadsheet', toFormData(a)),

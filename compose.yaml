@@ -1,5 +1,6 @@
 # docker compose up --build     → the whole system at http://localhost:8080
 # docker compose up -d db       → only the database, for development
+# DB_SENHA, FOTOS_POR_DIA, COOKIE_SEGURO and ACESSO are the old names of the settings, still accepted so an old .env keeps working.
 name: crm-corretor # the first name of the project; changing it would leave existing containers behind
 services:
   db:
@@ -7,7 +8,7 @@ services:
     environment:
       POSTGRES_DB: crm
       POSTGRES_USER: crm
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-crm}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-${DB_SENHA:-crm}}
     ports: ["127.0.0.1:5433:5432"]
     volumes: ["data:/var/lib/postgresql/data"]
     healthcheck:
@@ -18,11 +19,11 @@ services:
     build: .
     environment:
       DB_URL: jdbc:postgresql://db:5432/crm
-      DB_PASSWORD: ${DB_PASSWORD:-crm}
+      DB_PASSWORD: ${DB_PASSWORD:-${DB_SENHA:-crm}}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # empty = photo reading is off
-      PHOTOS_PER_DAY: ${PHOTOS_PER_DAY:-40}
-      SECURE_COOKIE: ${SECURE_COOKIE:-false}
-    ports: ["${BIND_ADDRESS:-0.0.0.0}:8080:8080"] # open to the local network; BIND_ADDRESS=127.0.0.1 in .env restricts it to this computer
+      PHOTOS_PER_DAY: ${PHOTOS_PER_DAY:-${FOTOS_POR_DIA:-40}}
+      SECURE_COOKIE: ${SECURE_COOKIE:-${COOKIE_SEGURO:-false}}
+    ports: ["${BIND_ADDRESS:-${ACESSO:-0.0.0.0}}:8080:8080"] # open to the local network; BIND_ADDRESS=127.0.0.1 in .env restricts it to this computer
     depends_on:
       db: { condition: service_healthy }
 volumes:

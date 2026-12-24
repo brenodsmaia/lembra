@@ -2,7 +2,7 @@
 
 A CRM for health insurance brokers in Brazil: people and company records, a daily task list, and a calendar with follow-up and birthday reminders. Each broker has an account and sees only their own contacts.
 
-The code, database and documentation are in English. The interface is in Brazilian Portuguese on purpose, because that is what its users speak: screens, messages, page addresses (`/pessoas`, `/empresas`, `/importar`), sample data and the spreadsheet template.
+The code, database and documentation are in English, except the already applied migrations (V1 to V5) and `crm.html`, the original prototype. The interface is in Brazilian Portuguese on purpose, because that is what its users speak: screens, messages, page addresses (`/pessoas`, `/empresas`, `/importar`), sample data and the spreadsheet template.
 
 ## Run it
 
@@ -74,40 +74,43 @@ Then run `docker compose up -d` again. Each photo is charged to the key's accoun
 
 ## Upgrading from the Portuguese version
 
-The database service, the settings and the tables were renamed. Your records are kept, but follow this order. The old and the new database containers use the same data volume, and **two PostgreSQL servers must never open the same data at once: that can corrupt it**.
+The database service, the settings and the tables were renamed. Your records are kept, but follow these steps instead of only running `up`. They work whether or not you already have the new code.
 
-1. **Before getting the new code**, with the old version running, make a backup outside this folder (it contains client data):
+1. With the old version still running, make a backup outside this folder (it contains client data):
 
-        docker compose exec banco pg_dump -U crm -Fc -f /tmp/lembra.dump crm
-        docker compose cp banco:/tmp/lembra.dump ../lembra-backup.dump
+        docker exec crm-corretor-banco-1 pg_dump -U crm -Fc -f //tmp/lembra.dump crm
+        docker cp crm-corretor-banco-1:/tmp/lembra.dump ../lembra-backup.dump
 
-2. Still with the old code, stop everything. Do **not** use `-v`, which deletes the data:
+2. Stop everything, including the old database container. Do **not** use `-v`, which deletes the data:
 
-        docker compose down
+        docker compose down --remove-orphans
 
-3. Get the new code and rename the settings in your `.env` file, if you have one. **Old names are ignored without any warning**: for example, a forgotten `ACESSO=127.0.0.1` opens the system to the whole local network again.
-
-   | Old name | New name |
-   |---|---|
-   | `ACESSO` | `BIND_ADDRESS` |
-   | `COOKIE_SEGURO` | `SECURE_COOKIE` |
-   | `DB_SENHA` | `DB_PASSWORD` (same value as before) |
-   | `FOTOS_POR_DIA` | `PHOTOS_PER_DAY` |
-   | `DB_USUARIO` | `DB_USER` (only when running the backend without Docker) |
-   | `PORTA` | `PORT` (only when running the backend without Docker) |
-   | `MODELO_IA` | `AI_MODEL` (only when running the backend without Docker) |
-
-   `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` and `DB_URL` did not change.
-
-4. Check that no old database container is left. This must list no containers:
+3. Check that no old database container is left. This must list no containers, because **two PostgreSQL servers must never open the same data at once**:
 
         docker ps -a --filter name=crm-corretor-banco
 
-5. Start the new version: `docker compose up -d --build`. The tables are renamed on the first start, and everyone has to log in again once.
+4. Get the new code and run `docker compose up -d --build`. The tables are renamed on the first start, and everyone has to log in again once. If Docker Compose ever offers to recreate the volume, answer no: that deletes the data.
 
-If you already have the new code and the old containers still exist, run `docker compose down --remove-orphans` (without `-v`) before `up`. If Docker Compose ever offers to recreate the volume, answer no: that deletes the data.
+In the `.env` file, prefer the new names. Docker Compose still accepts the first four old ones; the last three only matter when running the backend without Docker, where the old names are ignored.
 
-The old version does not work with the renamed tables. To go back, you need the backup from step 1.
+| Old name | New name |
+|---|---|
+| `ACESSO` | `BIND_ADDRESS` |
+| `COOKIE_SEGURO` | `SECURE_COOKIE` |
+| `DB_SENHA` | `DB_PASSWORD` |
+| `FOTOS_POR_DIA` | `PHOTOS_PER_DAY` |
+| `DB_USUARIO` | `DB_USER` |
+| `PORTA` | `PORT` |
+| `MODELO_IA` | `AI_MODEL` |
+
+The old version does not work with the renamed tables. To go back, keep the new version stopped, check out the old code and restore the backup into an empty database:
+
+        docker compose up -d banco
+        docker cp ../lembra-backup.dump crm-corretor-banco-1:/tmp/lembra.dump
+        docker exec crm-corretor-banco-1 dropdb -U crm crm
+        docker exec crm-corretor-banco-1 createdb -U crm crm
+        docker exec crm-corretor-banco-1 pg_restore -U crm -d crm //tmp/lembra.dump
+        docker compose up -d
 
 ## Before publishing on the internet
 

@@ -32,7 +32,7 @@ export function useActions() {
   });
   const congratulate = (kind: Kind, id: number, name: string) => run(async () => {
     await api.congratulate(kind, id);
-    showToast(`${shorten(name)}: parabéns registrado.`, () => run(() => api.undoCongratulate(kind, id)));
+    showToast(`${shorten(name)}: parabéns registrado.`, () => run(() => api.undoCongratulations(kind, id)));
   });
   return { run, reload, changeLastContact, congratulate };
 }
