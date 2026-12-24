@@ -1,63 +1,66 @@
-# Backlog do Lembra
+# Lembra backlog
 
-O que falta fazer, da maior para a menor prioridade em cada bloco. Ao terminar um item, mova para "Feito".
+What is left to do, from highest to lowest priority in each block. When an item is finished, move it to "Done".
 
-## Antes de abrir para outros corretores
+## Before opening to other brokers
 
-- [ ] Hospedagem com HTTPS
-- [ ] Backup automático do banco, com teste de restauração
-- [ ] Recuperação de senha e confirmação de e-mail (precisa de um serviço de e-mail)
-- [ ] LGPD: política de privacidade e exclusão de conta
+- [ ] Hosting with HTTPS
+- [ ] Automatic database backups, with a restore test
+- [ ] Password recovery and email confirmation (needs an email service)
+- [ ] LGPD (Brazilian data protection law): privacy policy and account deletion
 
-- [ ] Limite de tentativas por endereço de internet (IP) e tamanho máximo dos pedidos
-- [ ] Consultar o nome Lembra no INPI e no registro.br
+- [ ] Attempt limit per internet address (IP) and maximum request size
+- [ ] Check the name Lembra at INPI (trademark office) and registro.br (domain registry)
 
-## Problemas conhecidos
+## Known problems
 
-- [ ] Cadastro novo ainda não salvo: o botão Voltar do celular fecha a ficha e descarta o que foi digitado, sem perguntar
-- [ ] O botão Voltar do celular sai da tela em vez de fechar "Ligar para quem?" e "Lembretes"
-- [ ] Tarde da noite, em fusos atrás de Brasília (Manaus, Acre), a agenda de hoje pode aparecer vazia
-- [ ] As telas não têm testes automáticos
-- [ ] O mesmo cadastro aberto em duas abas: a última a salvar apaga a alteração da outra
-- [ ] "Dei parabéns" logo após a virada do ano, para aniversário de 31/12, conta para o ano novo
-- [ ] Importação de empresa com dois telefones genéricos guarda só um, sem avisar
-- [ ] O cursor pula para o fim ao corrigir o meio de um telefone ou CNPJ
+- [ ] New contact not saved yet: the phone's Back button closes the sheet and discards what was typed, without asking
+- [ ] The phone's Back button leaves the screen instead of closing "Ligar para quem?" (who to call) and "Lembretes" (reminders)
+- [ ] Late at night, in time zones behind Brasília (Manaus, Acre), today's schedule may appear empty
+- [ ] The screens have no automated tests
+- [ ] Quick entry froze once in a phone-size test after discarding a list; the cause is unknown and it did not happen again
+- [ ] Names starting with an accent ("Ângela") are listed after the letter Z
+- [ ] Signing up with an empty password shows one of two messages at random
+- [ ] The same contact open in two tabs: the last one to save erases the other's change
+- [ ] "Dei parabéns" (I congratulated them) right after the turn of the year, for a 31/12 birthday, counts for the new year
+- [ ] Importing a company with two generic phones keeps only one, without warning
+- [ ] The cursor jumps to the end when fixing the middle of a phone or CNPJ (company tax ID)
 
-## Próximos requisitos
+## Next requirements
 
-Propostos por um agente no papel de corretor. São hipóteses, a confirmar com corretores reais. Detalhes, critérios de pronto e fontes em [docs/requisitos.md](docs/requisitos.md).
+Proposed by an agent playing the role of a broker. They are hypotheses, to be confirmed with real brokers. Details, acceptance criteria and sources in [docs/requirements.md](docs/requirements.md).
 
-- [ ] 1. Anotação do que foi combinado e data de retorno, ao tocar em "Falei hoje" (pequeno)
-- [ ] 2. Vigência, mensalidade e aviso de renovação (médio; operadora e plano já feitos)
-- [ ] 3. Etapas da venda e pendências (médio)
-- [ ] 4. Vidas do plano, mudança de faixa etária e prazo do recém-nascido (médio)
-- [ ] 5. Comissões a receber (médio)
-- [ ] Botão do WhatsApp com mensagem pronta (pequeno)
-- [ ] Exportar meus clientes para planilha
-- [ ] Origem e indicação do cliente
-- [ ] Pedidos de pós-venda, com protocolo
-- [ ] Roteiro de portabilidade
-- [ ] Mais de um contrato por cliente
-- [ ] Equipe: dono da corretora vê a carteira dos corretores
+- [ ] 1. Note of what was agreed and return date, when tapping "Falei hoje" (I talked today) (small)
+- [ ] 2. Coverage period, monthly fee and renewal reminder (medium; insurer and plan already done)
+- [ ] 3. Sales stages and pending items (medium)
+- [ ] 4. People covered by the plan, age band changes and newborn deadline (medium)
+- [ ] 5. Commissions receivable (medium)
+- [ ] WhatsApp button with a ready-made message (small)
+- [ ] Export my clients to a spreadsheet
+- [ ] Client source and referral
+- [ ] After-sales requests, with protocol number
+- [ ] Portability guide
+- [ ] More than one contract per client
+- [ ] Team: the brokerage owner sees the brokers' portfolios
 
-## Outros itens do produto
+## Other product items
 
-- [ ] Redesenho das telas que faltam: cadastro, importar e primeira entrada (veja [docs/critica-ux.md](docs/critica-ux.md))
-- [ ] Decidir se empresa pode ser cadastrada sem CNPJ
-- [ ] Ligar a leitura de fotos e testar com páginas reais, escritas à mão (precisa de chave da Anthropic)
-- [ ] Aplicativo Android: primeiro o site instalável no celular; depois, se fizer falta, o app na Play Store
+- [ ] Redesign of the remaining screens: contact form, import and first use (see [docs/ux-review.md](docs/ux-review.md))
+- [ ] Decide whether a company can be saved without a CNPJ
+- [ ] Turn on photo reading and test it with real, handwritten pages (needs an Anthropic key)
+- [ ] Android app: first the website installable on the phone; then, if needed, the app on the Play Store
 
-## Feito
+## Done
 
-- [x] Agenda do dia, calendário, períodos configuráveis e aniversários
-- [x] Pessoas e Empresas separadas, com contas por corretor
-- [x] Importação por planilha e digitação rápida, com conferência
-- [x] Acesso pela rede local
-- [x] Nome Lembra, visual azul sempre claro e exclusão rápida
-- [x] Operadora e plano de cada pessoa e empresa
-- [x] Data de nascimento (ano opcional) no lugar do aniversário, com a idade na agenda
-- [x] Ficha em painel lateral, que salva sozinha ao editar
-- [x] Logo nova: laço amarelo sobre azul-escuro
-- [x] Busca sem acento e com as palavras em qualquer ordem
-- [x] Agenda e listas redesenhadas para o celular e o computador, com filtros e "Ligar para quem?"
-- [x] Revisão do back-end e do front-end, com correções e testes
+- [x] Daily schedule, calendar, configurable intervals and birthdays
+- [x] People and Companies separated, with one account per broker
+- [x] Import by spreadsheet and quick typing, with review
+- [x] Access over the local network
+- [x] The name Lembra, an always-light blue look and quick deletion
+- [x] Insurer and plan for each person and company
+- [x] Date of birth (year optional) instead of birthday, with the age in the schedule
+- [x] Contact sheet in a side panel, which saves by itself when editing
+- [x] New logo: yellow ribbon on dark blue
+- [x] Search that ignores accents, with words in any order
+- [x] Schedule and lists redesigned for phone and computer, with filters and "Ligar para quem?" (who to call)
+- [x] Backend and frontend review, with fixes and tests

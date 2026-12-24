@@ -1,0 +1,25 @@
+package br.com.lembra.companies;
+
+import br.com.lembra.common.BirthDate;
+import br.com.lembra.common.Cnpj;
+import br.com.lembra.common.PhoneNumber;
+import br.com.lembra.common.Status;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
+
+/** What the company form sends. The birthday is the contact person's. */
+public record CompanyData(
+        @NotBlank(message = "Informe o nome fantasia.") @Size(max = 120, message = "Use até 120 caracteres.") String tradeName,
+        @NotBlank(message = "Informe o CNPJ.") @Cnpj String cnpj,
+        @PhoneNumber String decisionMakerPhone,
+        @PhoneNumber String hrPhone,
+        @PhoneNumber String contactPhone,
+        @Size(max = 120, message = "Use até 120 caracteres.") String contactPerson,
+        @BirthDate String birthDate,
+        @NotNull(message = "Escolha a situação.") Status status,
+        LocalDate planDate,
+        LocalDate lastContact,
+        @Size(max = 80, message = "Use até 80 caracteres.") String insurer,
+        @Size(max = 120, message = "Use até 120 caracteres.") String plan) {}

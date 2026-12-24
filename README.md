@@ -1,75 +1,121 @@
 # Lembra
 
-CRM para corretores de planos de saúde: cadastro de pessoas e empresas, agenda do dia e calendário com lembretes de contato e aniversários. Cada corretor tem sua conta e só vê os próprios cadastros.
+A CRM for health insurance brokers in Brazil: people and company records, a daily task list, and a calendar with follow-up and birthday reminders. Each broker has an account and sees only their own contacts.
 
-## Usar
+The code, database and documentation are in English, except the already applied migrations (V1 to V5) and `crm.html`, the original prototype. The interface is in Brazilian Portuguese on purpose, because that is what its users speak: screens, messages, page addresses (`/pessoas`, `/empresas`, `/importar`), sample data and the spreadsheet template.
 
-Com o Docker Desktop aberto, nesta pasta:
+## Run it
+
+With Docker Desktop open, in this folder:
 
     docker compose up -d --build
 
-Abra http://localhost:8080 e crie sua conta. Para parar: `docker compose down`. Os dados continuam guardados (`down -v` **apaga tudo**).
+Open http://localhost:8080 and create your account. To stop: `docker compose down`. Your data is kept (`down -v` **deletes everything**).
 
-### Pela rede local
+If you already use a version from before the code was in English, read [Upgrading from the Portuguese version](#upgrading-from-the-portuguese-version) first.
 
-Celulares e computadores no mesmo Wi-Fi ou roteador acessam por `http://IP-DESTE-COMPUTADOR:8080` (veja o IP com `ipconfig`, em "Endereço IPv4"). Este computador precisa estar ligado, com o Docker aberto e a rede marcada como Particular no Windows.
+### On the local network
 
-A conexão é HTTP, sem criptografia, e quem estiver na rede pode criar conta. Use só em rede de confiança e não abra a porta no roteador. Para voltar a aceitar só este computador, coloque `ACESSO=127.0.0.1` no arquivo `.env` e rode `docker compose up -d`.
+Phones and computers on the same Wi-Fi or router can open `http://THIS-COMPUTER-IP:8080` (find the IP with `ipconfig`, under "IPv4 Address"). This computer must be on, with Docker open and the network marked as Private in Windows.
 
-## Desenvolver
+The connection is HTTP, without encryption, and anyone on the network can create an account. Use it only on a network you trust and do not open the port on the router. To accept only this computer again, put `BIND_ADDRESS=127.0.0.1` in the `.env` file and run `docker compose up -d`.
 
-    docker compose up -d banco                 # só o PostgreSQL
-    cd backend  && mvn spring-boot:run         # API em http://localhost:8080
-    cd frontend && npm install && npm run dev  # telas em http://localhost:5173
+## Develop
 
-Testes: `cd backend && mvn test` (usa o Docker para criar um PostgreSQL temporário).
+    docker compose up -d db                    # PostgreSQL only
+    cd backend  && mvn spring-boot:run         # API at http://localhost:8080
+    cd frontend && npm install && npm run dev  # screens at http://localhost:5173
 
-## Onde fica cada coisa
+Tests: `cd backend && mvn test` (uses Docker to create a temporary PostgreSQL).
 
-| Parte | Tecnologia | Pasta |
+## Where things are
+
+| Part | Technology | Folder |
 |---|---|---|
-| Telas | React, TypeScript, Material UI | `frontend/src` |
-| Regras e API | Java 21, Spring Boot | `backend/src/main/java/br/com/crmcorretor` |
-| Tabelas | PostgreSQL, Flyway | `backend/src/main/resources/db/migration` |
+| Screens | React, TypeScript, Material UI | `frontend/src` |
+| Rules and API | Java 21, Spring Boot | `backend/src/main/java/br/com/lembra` |
+| Tables | PostgreSQL, Flyway | `backend/src/main/resources/db/migration` |
 
-É um back-end único, dividido em módulos (um pacote cada):
+It is a single backend, split into modules (one package each):
 
-- `acesso`: contas, login e segurança
-- `pessoas` e `empresas`: um módulo, uma classe e uma tabela para cada
-- `periodos`: de quantos em quantos meses lembrar
-- `agenda`: junta pessoas e empresas nas tarefas do dia e do mês
-- `importacao`: traz clientes de foto, planilha ou digitação rápida, com conferência antes de gravar
-- `exemplos`: cadastros fictícios para conta vazia
-- `comum`: regras de data (`Calendario`), validações e o que pessoas e empresas compartilham (`Cadastro`)
+- `auth`: accounts, login and security
+- `people` and `companies`: one module, one class and one table for each
+- `reminders`: how many months between reminders
+- `schedule`: merges people and companies into the tasks of the day and month
+- `imports`: brings clients from a photo, a spreadsheet or quick typing, with a review before saving
+- `samples`: made-up contacts for an empty account
+- `common`: date rules (`CalendarRules`), validation and what people and companies share (`Contact`)
 
-### Criar um campo novo (ex.: cidade, em pessoas)
+Migrations `V1` to `V5` are in Portuguese. Flyway does not allow changing a migration that was already applied, so they stay as they are, and `V6` renames everything to English.
 
-1. Nova migração `V6__cidade.sql` (use o próximo número livre): `alter table pessoa add column cidade varchar(80);`. Nunca edite uma migração já usada.
-2. Inclua o campo em `Pessoa`, `PessoaDados` e em `PessoaResposta` (dentro de `PessoaController`).
-3. Inclua uma linha em `frontend/src/cadastros.ts`. A lista de operadoras sugeridas também fica nesse arquivo.
+### Add a new field (e.g. city, for people)
 
-## Importar clientes
+1. New migration `V7__add_city.sql` (use the next free number): `alter table person add column city varchar(80);`. Never edit a migration that was already used.
+2. Add the field to `Person`, `PersonData` and `PersonResponse` (inside `PersonController`).
+3. Add a line to `frontend/src/contacts.ts`. The list of suggested insurers is also in that file.
 
-A tela **Importar** aceita planilha (.xlsx, .xls, .csv, até 2000 linhas), digitação rápida e foto de anotações em papel. Tudo passa pela conferência, que aponta campos com erro e cadastros repetidos (mesmo telefone ou CNPJ).
+## Import clients
 
-A leitura de fotos usa a API do Claude, da Anthropic, e vem **desligada**. Para ligar, crie uma chave em https://platform.claude.com e coloque no arquivo `.env` desta pasta (ele não vai para o Git):
+The **Importar** (import) screen accepts a spreadsheet (.xlsx, .xls or .csv, up to 2000 rows), quick typing and photos of paper notes. Everything goes through a review, which points out fields with errors and duplicate contacts (same phone or CNPJ, the Brazilian company tax ID).
 
-    ANTHROPIC_API_KEY=sua-chave
-    FOTOS_POR_DIA=40
+Photo reading uses Anthropic's Claude API and is **off** by default. To turn it on, create a key at https://platform.claude.com and put it in the `.env` file in this folder (it does not go to Git):
 
-Depois rode `docker compose up -d` de novo. Cada foto é cobrada na conta da chave; `FOTOS_POR_DIA` limita o uso por corretor. O CRM não guarda a foto, mas ela é enviada à Anthropic com dados pessoais de clientes: inclua isso na política de privacidade. O modelo padrão (Claude Opus 5.6) exige que a Anthropic retenha os dados por 30 dias.
+    ANTHROPIC_API_KEY=your-key
+    PHOTOS_PER_DAY=40
 
-## Regras da agenda
+Then run `docker compose up -d` again. Each photo is charged to the key's account; `PHOTOS_PER_DAY` limits use per broker. The CRM does not store the photo, but it is sent to Anthropic with clients' personal data: include that in the privacy policy. The default model (Claude Opus 5.6) requires Anthropic to retain the data for 30 days.
 
-- Próximo contato = último contato + período. Atrasados ficam na lista de hoje até serem feitos.
-- Sem data informada, o último contato é a data de geração do plano (cliente) ou hoje (potencial).
-- A data de nascimento aceita só dia e mês, para quando não se sabe o ano. Com o ano, a agenda mostra a idade.
-- "Dei parabéns" vale para o ano e não altera o último contato.
+## Schedule rules
 
-## Antes de publicar na internet
+- Next contact = last contact + interval. Overdue ones stay in today's list until done.
+- When no date is given, the last contact is the plan date (client) or today (lead).
+- The date of birth can be just day and month, for when the year is unknown. With the year, the schedule shows the age.
+- "Dei parabéns" (I congratulated them) counts for the year and does not change the last contact.
 
-- Servir por HTTPS e definir `COOKIE_SEGURO=true`.
-- Definir uma `DB_SENHA` forte (arquivo `.env`, fora do Git) antes da primeira subida.
-- Backup automático do PostgreSQL.
-- Recuperação de senha e confirmação de e-mail (ainda não existem; precisam de um serviço de e-mail).
-- LGPD: política de privacidade e exclusão de conta.
+## Upgrading from the Portuguese version
+
+The database service, the settings and the tables were renamed. Your records are kept, but follow these steps instead of only running `up`. They work whether or not you already have the new code.
+
+1. With the old version still running, make a backup outside this folder (it contains client data):
+
+        docker exec crm-corretor-banco-1 pg_dump -U crm -Fc -f //tmp/lembra.dump crm
+        docker cp crm-corretor-banco-1:/tmp/lembra.dump ../lembra-backup.dump
+
+2. Stop everything, including the old database container. Do **not** use `-v`, which deletes the data:
+
+        docker compose down --remove-orphans
+
+3. Check that no old database container is left. This must list no containers, because **two PostgreSQL servers must never open the same data at once**:
+
+        docker ps -a --filter name=crm-corretor-banco
+
+4. Get the new code and run `docker compose up -d --build`. The tables are renamed on the first start, and everyone has to log in again once. If Docker Compose ever offers to recreate the volume, answer no: that deletes the data.
+
+In the `.env` file, prefer the new names. Docker Compose still accepts the first four old ones; the last three only matter when running the backend without Docker, where the old names are ignored.
+
+| Old name | New name |
+|---|---|
+| `ACESSO` | `BIND_ADDRESS` |
+| `COOKIE_SEGURO` | `SECURE_COOKIE` |
+| `DB_SENHA` | `DB_PASSWORD` |
+| `FOTOS_POR_DIA` | `PHOTOS_PER_DAY` |
+| `DB_USUARIO` | `DB_USER` |
+| `PORTA` | `PORT` |
+| `MODELO_IA` | `AI_MODEL` |
+
+The old version does not work with the renamed tables. To go back, keep the new version stopped, check out the old code and restore the backup into an empty database:
+
+        docker compose up -d banco
+        docker cp ../lembra-backup.dump crm-corretor-banco-1:/tmp/lembra.dump
+        docker exec crm-corretor-banco-1 dropdb -U crm crm
+        docker exec crm-corretor-banco-1 createdb -U crm crm
+        docker exec crm-corretor-banco-1 pg_restore -U crm -d crm //tmp/lembra.dump
+        docker compose up -d
+
+## Before publishing on the internet
+
+- Serve over HTTPS and set `SECURE_COOKIE=true`.
+- Set a strong `DB_PASSWORD` (in the `.env` file, outside Git) before the first start.
+- Automatic PostgreSQL backups.
+- Password recovery and email confirmation (they do not exist yet and need an email service).
+- LGPD (the Brazilian data protection law): privacy policy and account deletion.

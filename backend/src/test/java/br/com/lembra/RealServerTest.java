@@ -1,0 +1,75 @@
+package br.com.lembra;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.CookieManager;
+import java.net.HttpCookie;
+import java.net.Socket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+/** Talks to Tomcat like a browser, with real cookies and CSRF. MockMvc skips all of that. */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Testcontainers
+class RealServerTest {
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer db = new PostgreSQLContainer("postgres:17-alpine");
+
+    @LocalServerPort
+    int port;
+
+    private final CookieManager cookies = new CookieManager();
+
+    @Test
+    void largeFileGetsAMessageAndLoginIsRequired() throws Exception {
+        try (var http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).cookieHandler(cookies).build()) {
+            http.send(request("/api/auth/me").GET().build(), HttpResponse.BodyHandlers.discarding()); // receives the XSRF-TOKEN cookie
+            assertThat(sendFile()).startsWith("HTTP/1.1 401");
+
+            var signUp = request("/api/auth/register").header("X-XSRF-TOKEN", csrf()).header("Content-Type", "application/json")
+                    .POST(BodyPublishers.ofString("{\"name\":\"T\",\"email\":\"real@teste.local\",\"password\":\"segredo-123\"}")).build();
+            assertThat(http.send(signUp, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(201);
+
+            assertThat(sendFile()).startsWith("HTTP/1.1 400").contains("10 MB");
+        }
+    }
+
+    /** Sends the whole file before reading the response, as browsers do. Java's HttpClient reads while sending and would hide the cut. */
+    private String sendFile() throws Exception {
+        String headers = "POST /api/imports/spreadsheet HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: multipart/form-data; boundary=x\r\n"
+                + "X-XSRF-TOKEN: " + csrf() + "\r\nCookie: " + cookies.getCookieStore().getCookies().stream()
+                        .map(c -> c.getName() + "=" + c.getValue()).collect(Collectors.joining("; "))
+                + "\r\nContent-Length: 25000000\r\n\r\n";
+        byte[] start = "--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.xlsx\"\r\n\r\n".getBytes();
+        try (var connection = new Socket("localhost", port)) {
+            connection.setSoTimeout(20_000);
+            connection.getOutputStream().write(headers.getBytes());
+            connection.getOutputStream().write(Arrays.copyOf(start, 25_000_000));
+            return new String(connection.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private HttpRequest.Builder request(String path) {
+        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).timeout(Duration.ofSeconds(20));
+    }
+
+    private String csrf() {
+        return cookies.getCookieStore().getCookies().stream().filter(c -> c.getName().equals("XSRF-TOKEN"))
+                .map(HttpCookie::getValue).findFirst().orElseThrow();
+    }
+}
