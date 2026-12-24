@@ -11,8 +11,7 @@ What is left to do, from highest to lowest priority in each block. When an item 
 
 ## Known problems
 
-- [ ] New contact not saved yet: the phone's Back button closes the sheet and discards what was typed, without asking
-- [ ] The phone's Back button leaves the screen instead of closing "Ligar para quem?" (who to call) and "Lembretes" (reminders)
+- [ ] The phone's Back button closes the whole sheet or dialog, not just the calendar, option list or suggestions open in it, and does not leave "Selecionar" (select) mode
 - [ ] Late at night, in time zones behind Brasília (Manaus, Acre), today's schedule may appear empty
 - [ ] Online, one attacker holding about 1500 slow connections still blocks the site while the attack lasts (it comes back by itself). A limit of connections per address needs a firewall or a service such as Cloudflare in front
 - [ ] The screens have no automated tests
@@ -63,3 +62,4 @@ Proposed by an agent playing the role of a broker. They are hypotheses, to be co
 - [x] Search that ignores accents, with words in any order
 - [x] Schedule and lists redesigned for phone and computer, with filters and "Ligar para quem?" (who to call)
 - [x] Backend and frontend review, with fixes and tests
+- [x] The phone's Back button closes only what is on top, and a new contact with changes asks before being discarded

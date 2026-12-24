@@ -24,38 +24,51 @@ import { useToast } from './Toasts';
 import { DateField } from './DateField';
 import { TextInput } from './TextInput';
 import { DeleteDialog } from './DeleteDialog';
+import { ConfirmCloseDialog } from './ConfirmCloseDialog';
+import { useLayer } from './layer';
 import { LoadError } from './LoadError';
 import { useFocusError } from './focusError';
 
 export type OpenedContact = { kind: Kind; id: number | null };
 type Values = Record<string, string | null>;
 type CloseRef = { current: () => void };
+const isSame = (a: OpenedContact | null, b: OpenedContact | null) => a?.kind === b?.kind && a?.id === b?.id;
 
 /** Side panel with the details of a person or company. Fills the screen on phones. */
-export function ContactSheet({ opened, onClose }: { opened: OpenedContact | null; onClose: () => void }) {
+export function ContactSheet({ opened, onClose, onReopen, loggedOut }: {
+  opened: OpenedContact | null; onClose: () => void; onReopen: (c: OpenedContact) => void; loggedOut: boolean;
+}) {
   const [last, setLast] = useState(opened); // still drawn while the panel slides out
-  if (opened && (opened.kind !== last?.kind || opened.id !== last.id)) setLast(opened);
+  const [unsaved, setUnsaved] = useState(false); // new contact with changes: stays on screen even after the Back button
+  if (opened && !unsaved && !isSame(opened, last)) setLast(opened);
   const requestClose: CloseRef = useRef(onClose);
-  const shown = opened ?? last;
+  const shown = unsaved ? last : opened ?? last;
   return (
     <Drawer
-      anchor="right" open={!!opened} onClose={() => requestClose.current()}
+      anchor="right" open={!!opened || unsaved} onClose={() => requestClose.current()}
       slotProps={{
         transition: { onExited: () => setLast(null) },
         paper: { 'aria-labelledby': 'contact-sheet-title', role: 'dialog', sx: { width: { xs: '100%', sm: 460 }, borderRadius: { sm: '20px 0 0 20px' } } },
       }}
     >
-      {shown && <ContactLoader key={`${shown.kind}-${shown.id}`} {...shown} onClose={onClose} requestClose={requestClose} />}
+      {shown && <ContactLoader key={`${shown.kind}-${shown.id}`} {...shown} onClose={onClose} requestClose={requestClose}
+        left={!isSame(opened, shown)} onReopen={() => onReopen(shown)} setUnsaved={setUnsaved} loggedOut={loggedOut} />}
     </Drawer>
   );
 }
 
-type SheetProps = OpenedContact & { onClose: () => void; requestClose: CloseRef };
+type CloseProps = {
+  onClose: () => void; requestClose: CloseRef;
+  left: boolean; // the Back button already took the sheet out of the address
+  onReopen: () => void; setUnsaved: (unsaved: boolean) => void;
+  loggedOut: boolean; // the login is on top: it goes first
+};
 
-function ContactLoader({ kind, id, onClose, requestClose }: SheetProps) {
+function ContactLoader({ kind, id, ...closeProps }: OpenedContact & CloseProps) {
+  const { onClose, requestClose } = closeProps;
   const { data, error, refetch } = useQuery({ queryKey: ['contact', kind, id], queryFn: () => api.get(kind, id!), enabled: id !== null, gcTime: 0 });
   useEffect(() => { requestClose.current = onClose; });
-  if (id === null || data) return <ContactForm kind={kind} contact={data ?? null} onClose={onClose} requestClose={requestClose} />;
+  if (id === null || data) return <ContactForm kind={kind} contact={data ?? null} {...closeProps} />;
   return (
     <Stack spacing={2} sx={{ p: 3 }}>
       <SheetHeader title={CONTACT_KINDS[kind].editLabel} onClose={onClose} />
@@ -76,10 +89,10 @@ function SheetHeader({ title, onClose }: { title: string; onClose: () => void })
 /** Date the last contact takes by itself on a new contact, until the user picks another one. */
 const suggestedLastContact = (v: Values) => (v.status === 'LEAD' ? dayjs().format('YYYY-MM-DD') : v.planDate);
 
-type FormProps = { kind: Kind; contact: Contact | null; onClose: () => void; requestClose: CloseRef };
+type FormProps = CloseProps & { kind: Kind; contact: Contact | null };
 
 /** A new contact has a create button. An existing one saves by itself when leaving each field. */
-function ContactForm({ kind, contact, onClose, requestClose }: FormProps) {
+function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, setUnsaved, loggedOut }: FormProps) {
   const config = CONTACT_KINDS[kind];
   const { reload } = useActions();
   const showToast = useToast();
@@ -97,17 +110,24 @@ function ContactForm({ kind, contact, onClose, requestClose }: FormProps) {
   const saved = useRef(JSON.stringify(initial));
   const queue = useRef<Promise<unknown>>(Promise.resolve()); // one save at a time, in order
   const mounted = useRef(true);
-  const discard = useRef(false);
+  const [done, setDone] = useState(false); // closing for good: nothing else to ask or save
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
-  const [deleting, setDeleting] = useState(false);
+  const [asking, setAsking] = useState(false); // tried to close with something unsaved
+  const closing = useRef(false);
+  const lastField = useRef<HTMLElement>(null);
+  const resuming = useRef(false);
+  const deleting = useLayer<true>();
   const formRef = useRef<HTMLFormElement>(null);
   const focusError = useFocusError(formRef);
   const changed = () => JSON.stringify(latest.current) !== saved.current;
+  const unsaved = !contact && !done && JSON.stringify(v) !== saved.current;
+  const confirming = saveState !== 'saving' && !loggedOut && (contact ? asking && !left : unsaved && (asking || left));
   const today = dayjs().format('YYYY-MM-DD');
 
   function update(changes: Values) {
+    setAsking(false);
     latest.current = { ...latest.current, ...changes };
     setV(latest.current);
     setErrors((e) => Object.fromEntries(Object.entries(e).filter(([c]) => !(c in changes))));
@@ -157,23 +177,49 @@ function ContactForm({ kind, contact, onClose, requestClose }: FormProps) {
   async function create() {
     if (saveState === 'saving') return;
     if (!await save()) return focusError();
-    discard.current = true;
     showToast('Cadastro salvo.');
-    onClose();
+    leave();
+  }
+
+  function leave() {
+    setDone(true);
+    if (mounted.current) onClose();
   }
 
   async function close() {
-    if (contact ? !await save() : changed()) {
-      if (!window.confirm(contact ? 'A última mudança não foi salva. Fechar mesmo assim?' : 'Este cadastro ainda não foi salvo. Fechar e descartar?')) return;
-    }
-    discard.current = true;
-    onClose();
+    if (closing.current) return;
+    closing.current = true;
+    const ask = contact ? !await save() : unsaved;
+    closing.current = false;
+    if (ask) setAsking(true);
+    else leave();
   }
   useEffect(() => { requestClose.current = () => void close(); });
 
+  useEffect(() => { if (!left) setDone(false); }, [left]); // came back with Forward while the panel was sliding out
+  useEffect(() => {
+    setUnsaved(unsaved);
+    if (!unsaved) return;
+    const hold = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', hold);
+    return () => window.removeEventListener('beforeunload', hold);
+  }, [unsaved, setUnsaved]);
+
+  function resume() {
+    resuming.current = true;
+    setAsking(false);
+    if (left) onReopen(); // a new step in the history, so the next Back asks again
+  }
+  useEffect(() => { // only after the dialog is gone, because it holds the focus
+    if (confirming || !resuming.current) return;
+    resuming.current = false;
+    if (Object.keys(errors).length) focusError();
+    else lastField.current?.focus();
+  });
+
   // Left with the Back button: save what was missing.
   const onLeave = useRef(() => {});
-  onLeave.current = () => { if (contact && !discard.current && changed()) void save(); };
+  onLeave.current = () => { if (contact && !done && changed()) void save(); };
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; onLeave.current(); };
@@ -197,9 +243,11 @@ function ContactForm({ kind, contact, onClose, requestClose }: FormProps) {
       ref={formRef} noValidate style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}
       onSubmit={(e) => { e.preventDefault(); if (contact) void save(); else void create(); }}
       onBlur={(e) => {
+        const form = e.currentTarget; // not the ref, which is empty while StrictMode mounts twice
+        if (form.contains(e.target) && e.target.closest('.MuiFormControl-root, .MuiToggleButton-root')) lastField.current = e.target;
         const field = e.target.closest('.MuiFormControl-root');
         // Only when leaving the field: open lists and calendars are outside the form and do not count.
-        if (field && formRef.current!.contains(field) && !field.contains(e.relatedTarget)) autoSave();
+        if (field && form.contains(field) && !field.contains(e.relatedTarget)) autoSave();
       }}
     >
       <Box sx={{ p: 3, pb: 2 }}>
@@ -239,7 +287,7 @@ function ContactForm({ kind, contact, onClose, requestClose }: FormProps) {
         </ToggleButtonGroup>
         {v.status === 'CLIENT' && dateField('planDate', 'Data de geração do plano')}
         {dateField('lastContact', 'Data do último contato', 'O próximo lembrete é contado a partir desta data.')}
-        {contact && <Button color="error" sx={{ alignSelf: 'flex-start' }} onClick={() => setDeleting(true)}>Excluir cadastro</Button>}
+        {contact && <Button color="error" sx={{ alignSelf: 'flex-start' }} onClick={() => deleting.show(true)}>Excluir cadastro</Button>}
       </Stack>
       <Divider />
       <Box sx={{ px: 3, py: 2 }}>
@@ -255,8 +303,13 @@ function ContactForm({ kind, contact, onClose, requestClose }: FormProps) {
           </Stack>
         ) : <Button type="submit" variant="contained" size="large" fullWidth loading={saveState === 'saving'}>Cadastrar</Button>}
       </Box>
-      {deleting && contact && (
-        <DeleteDialog kind={kind} contacts={[contact]} onClose={() => setDeleting(false)} onDeleted={() => { discard.current = true; onClose(); }} />
+      {deleting.data && contact && <DeleteDialog kind={kind} contacts={[contact]} onClose={deleting.hide} onDeleted={leave} />}
+      {confirming && (
+        <ConfirmCloseDialog
+          {...(contact ? { title: 'Fechar sem salvar?', text: 'A última mudança não foi salva.', confirm: 'Fechar sem salvar' }
+            : { title: 'Descartar este cadastro?', text: 'O que você digitou ainda não foi salvo.', confirm: 'Descartar' })}
+          onContinue={resume} onConfirm={leave}
+        />
       )}
     </form>
   );
