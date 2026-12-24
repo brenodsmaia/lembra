@@ -107,12 +107,15 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
   useEffect(() => { // leaving the step settles the doubt, or a session that expires much later would discard unsaved work
     if (!deletionUnsure || onDeletionStep) return;
     let cancelled = false;
-    api.me().then((current) => {
+    let timer: number | undefined;
+    const ask = () => api.me().then((current) => {
       if (cancelled) return;
-      if (current) setDeletionUnsure(false);
-      else sessionEnded();
-    }).catch(() => {}); // still in doubt
-    return () => { cancelled = true; };
+      if (!current) sessionEnded();
+      else if (current.id === me.id) setDeletionUnsure(false);
+      else throw new Error(); // another tab logged in to a different account, which says nothing about this one
+    }).catch(() => { if (!cancelled) timer = window.setTimeout(ask, 5000); }); // still in doubt, for example offline
+    void ask();
+    return () => { cancelled = true; window.clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deletionUnsure, onDeletionStep]);
 
