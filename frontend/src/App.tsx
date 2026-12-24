@@ -19,56 +19,56 @@ import Typography from '@mui/material/Typography';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { api, type Corretor, type Tipo } from './api';
-import { useAvisar } from './componentes/Avisos';
-import { Falha } from './componentes/Falha';
-import { Marca } from './componentes/Marca';
-import { Ficha, type Aberto } from './componentes/Ficha';
-import { Agenda } from './telas/Agenda';
-import { Entrar } from './telas/Entrar';
-import { Importar, type Item } from './telas/Importar';
-import { Lista } from './telas/Lista';
+import { api, type Broker, type Kind } from './api';
+import { useToast } from './components/Toasts';
+import { LoadError } from './components/LoadError';
+import { Logo } from './components/Logo';
+import { ContactSheet, type OpenedContact } from './components/ContactSheet';
+import { ScheduleScreen } from './screens/ScheduleScreen';
+import { LoginScreen } from './screens/LoginScreen';
+import { ImportScreen, type Item } from './screens/ImportScreen';
+import { ContactListScreen } from './screens/ContactListScreen';
 
-const TELAS = [
-  { rota: '/', nome: 'Agenda', icone: <EventNoteRounded /> },
-  { rota: '/pessoas', nome: 'Pessoas', icone: <PeopleRounded /> },
-  { rota: '/empresas', nome: 'Empresas', icone: <BusinessRounded /> },
-  { rota: '/importar', nome: 'Importar', icone: <FileUploadRounded /> },
+const SCREENS = [
+  { route: '/', name: 'Agenda', icon: <EventNoteRounded /> },
+  { route: '/pessoas', name: 'Pessoas', icon: <PeopleRounded /> },
+  { route: '/empresas', name: 'Empresas', icon: <BusinessRounded /> },
+  { route: '/importar', name: 'Importar', icon: <FileUploadRounded /> },
 ];
 
 export function App() {
-  const { data: eu, error, refetch } = useQuery({ queryKey: ['eu'], queryFn: api.eu, staleTime: Infinity });
-  if (error) return <Falha erro={error} tentar={refetch} sx={{ m: 3 }} />;
-  if (eu === undefined) return <Box sx={{ display: 'grid', placeItems: 'center', height: '100dvh' }}><CircularProgress aria-label="Carregando" /></Box>;
-  if (!eu) return <Entrar />;
+  const { data: me, error, refetch } = useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: Infinity });
+  if (error) return <LoadError error={error} retry={refetch} sx={{ m: 3 }} />;
+  if (me === undefined) return <Box sx={{ display: 'grid', placeItems: 'center', height: '100dvh' }}><CircularProgress aria-label="Carregando" /></Box>;
+  if (!me) return <LoginScreen />;
   return (
     <>
-      <Painel key={eu.id} eu={eu} />
-      {/* Sessão vencida: a entrada abre por cima, e o que estava digitado continua embaixo. */}
-      {eu.vencida && <Dialog open fullScreen aria-label="Entrar de novo"><Entrar eu={eu} /></Dialog>}
+      <Shell key={me.id} me={me} />
+      {/* Expired session: the login opens on top, and whatever was being typed stays underneath. */}
+      {me.expired && <Dialog open fullScreen aria-label="Entrar de novo"><LoginScreen me={me} /></Dialog>}
     </>
   );
 }
 
-function Painel({ eu }: { eu: Corretor }) {
+function Shell({ me }: { me: Broker }) {
   const { pathname, search, state } = useLocation();
-  const navegar = useNavigate();
-  const consultas = useQueryClient();
-  const avisar = useAvisar();
-  // A ficha aberta fica no endereço (?ficha=pessoas-12): o botão Voltar do celular fecha a ficha, não o site.
-  const achou = /^(pessoas|empresas)-(nova|\d+)$/.exec(new URLSearchParams(search).get('ficha') ?? '');
-  const ficha: Aberto | null = achou && { tipo: achou[1] as Tipo, id: achou[2] === 'nova' ? null : Number(achou[2]) };
-  const abrir = ({ tipo, id }: Aberto) => navegar(`${pathname}?ficha=${tipo}-${id ?? 'nova'}`, { state: { daTela: true } });
-  const fechar = () => (state?.daTela ? navegar(-1) : navegar(pathname, { replace: true }));
-  const [itens, setItens] = useState<Item[]>([]); // fica aqui para não perder a lista ao trocar de tela
-  const sair = async () => {
-    if (itens.length && !window.confirm('A lista da tela Importar ainda não foi gravada e será perdida. Sair mesmo assim?')) return;
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const showToast = useToast();
+  // The open sheet lives in the address (?contact=people-12), so the phone's Back button closes the sheet, not the site.
+  const match = /^(people|companies)-(new|\d+)$/.exec(new URLSearchParams(search).get('contact') ?? '');
+  const sheet: OpenedContact | null = match && { kind: match[1] as Kind, id: match[2] === 'new' ? null : Number(match[2]) };
+  const openContact = ({ kind, id }: OpenedContact) => navigate(`${pathname}?contact=${kind}-${id ?? 'new'}`, { state: { fromScreen: true } });
+  const close = () => (state?.fromScreen ? navigate(-1) : navigate(pathname, { replace: true }));
+  const [items, setItems] = useState<Item[]>([]); // kept here so the list survives switching screens
+  const logout = async () => {
+    if (items.length && !window.confirm('A lista da tela Importar ainda não foi gravada e será perdida. Sair mesmo assim?')) return;
     try {
-      await api.sair();
-      await consultas.fetchQuery({ queryKey: ['eu'], queryFn: api.eu }); // volta ao login e renova o cookie de proteção
-      consultas.removeQueries({ predicate: (q) => q.queryKey[0] !== 'eu' });
+      await api.logout();
+      await queryClient.fetchQuery({ queryKey: ['me'], queryFn: api.me }); // back to login, with a new protection cookie
+      queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
     } catch (e) {
-      avisar(e instanceof Error ? e.message : 'Não foi possível sair.');
+      showToast(e instanceof Error ? e.message : 'Não foi possível sair.');
     }
   };
 
@@ -76,35 +76,35 @@ function Painel({ eu }: { eu: Corretor }) {
     <>
       <AppBar position="sticky" elevation={0}>
         <Toolbar sx={{ gap: 1 }}>
-          <Box sx={{ mr: 3, display: 'flex' }}><Marca altura={36} /></Box>
+          <Box sx={{ mr: 3, display: 'flex' }}><Logo height={36} /></Box>
           <Box component="nav" sx={{ display: { xs: 'none', md: 'flex' }, gap: 0.5 }}>
-            {TELAS.map((t) => (
-              <Button key={t.rota} component={Link} to={t.rota} startIcon={t.icone} aria-current={pathname === t.rota ? 'page' : undefined}
-                color="inherit" sx={{ px: 1.5, ...(pathname === t.rota && { bgcolor: 'rgba(255, 255, 255, 0.18)' }) }}>{t.nome}</Button>
+            {SCREENS.map((t) => (
+              <Button key={t.route} component={Link} to={t.route} startIcon={t.icon} aria-current={pathname === t.route ? 'page' : undefined}
+                color="inherit" sx={{ px: 1.5, ...(pathname === t.route && { bgcolor: 'rgba(255, 255, 255, 0.18)' }) }}>{t.name}</Button>
             ))}
           </Box>
-          <Typography noWrap sx={{ ml: 'auto', opacity: 0.85, display: { xs: 'none', sm: 'block' } }}>{eu.nome}</Typography>
-          <Tooltip title="Sair"><IconButton color="inherit" aria-label="Sair" onClick={sair} sx={{ ml: { xs: 'auto', sm: 0 } }}><LogoutRounded /></IconButton></Tooltip>
+          <Typography noWrap sx={{ ml: 'auto', opacity: 0.85, display: { xs: 'none', sm: 'block' } }}>{me.name}</Typography>
+          <Tooltip title="Sair"><IconButton color="inherit" aria-label="Sair" onClick={logout} sx={{ ml: { xs: 'auto', sm: 0 } }}><LogoutRounded /></IconButton></Tooltip>
         </Toolbar>
       </AppBar>
       <Container component="main" maxWidth="lg" sx={{ pt: 3, pb: { xs: 12, md: 6 } }}>
         <Routes>
-          <Route path="/" element={<Agenda abrir={abrir} />} />
-          <Route path="/pessoas" element={<Lista key="pessoas" tipo="pessoas" abrir={abrir} />} />
-          <Route path="/empresas" element={<Lista key="empresas" tipo="empresas" abrir={abrir} />} />
+          <Route path="/" element={<ScheduleScreen openContact={openContact} />} />
+          <Route path="/pessoas" element={<ContactListScreen key="people" kind="people" openContact={openContact} />} />
+          <Route path="/empresas" element={<ContactListScreen key="companies" kind="companies" openContact={openContact} />} />
           <Route path="/importar" element={null} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-        {/* Fica sempre montada: trocar de tela não interrompe a leitura das fotos nem apaga o que foi digitado. */}
-        <div hidden={pathname !== '/importar'}><Importar itens={itens} setItens={setItens} visivel={pathname === '/importar'} /></div>
+        {/* Always mounted: switching screens does not interrupt photo reading or erase what was typed. */}
+        <div hidden={pathname !== '/importar'}><ImportScreen items={items} setItems={setItems} visible={pathname === '/importar'} /></div>
       </Container>
       <Paper elevation={3} sx={{ display: { md: 'none' }, position: 'fixed', bottom: 0, insetInline: 0, zIndex: 'appBar', borderRadius: 0 }}>
         <BottomNavigation component="nav" showLabels value={pathname}>
-          {TELAS.map((t) => <BottomNavigationAction key={t.rota} component={Link} to={t.rota} value={t.rota} label={t.nome} icon={t.icone}
-            aria-current={pathname === t.rota ? 'page' : undefined} />)}
+          {SCREENS.map((t) => <BottomNavigationAction key={t.route} component={Link} to={t.route} value={t.route} label={t.name} icon={t.icon}
+            aria-current={pathname === t.route ? 'page' : undefined} />)}
         </BottomNavigation>
       </Paper>
-      <Ficha aberta={ficha} aoFechar={fechar} />
+      <ContactSheet opened={sheet} onClose={close} />
     </>
   );
 }

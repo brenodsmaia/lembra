@@ -9,27 +9,27 @@ import dayjs from 'dayjs';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
-import { ErroApi, quandoSessaoVencer, type Corretor } from './api';
+import { ApiError, setSessionExpiredHandler, type Broker } from './api';
 import { App } from './App';
-import { Avisos } from './componentes/Avisos';
-import { tema } from './tema';
+import { Toasts } from './components/Toasts';
+import { theme } from './theme';
 
 dayjs.locale('pt-br');
 
-const consultas = new QueryClient({
-  defaultOptions: { queries: { retry: (n, e) => n < 2 && !(e instanceof ErroApi && e.status >= 400 && e.status < 500) } },
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: (n, e) => n < 2 && !(e instanceof ApiError && e.status >= 400 && e.status < 500) } },
 });
-// Sessão vencida: App.tsx pede a senha por cima da tela, sem perder o que estava digitado.
-quandoSessaoVencer(() => consultas.setQueryData<Corretor | null>(['eu'], (eu) => eu && { ...eu, vencida: true }));
+// Expired session: App.tsx asks for the password on top of the screen, without losing what was typed.
+setSessionExpiredHandler(() => queryClient.setQueryData<Broker | null>(['me'], (me) => me && { ...me, expired: true }));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ThemeProvider theme={tema}>
+    <ThemeProvider theme={theme}>
       <CssBaseline />
       <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale="pt-br">
-        <QueryClientProvider client={consultas}>
+        <QueryClientProvider client={queryClient}>
           <BrowserRouter>
-            <Avisos><App /></Avisos>
+            <Toasts><App /></Toasts>
           </BrowserRouter>
         </QueryClientProvider>
       </LocalizationProvider>

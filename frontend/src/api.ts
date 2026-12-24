@@ -1,115 +1,115 @@
-// Tudo que fala com o back-end passa por aqui.
-export type Situacao = 'CLIENTE' | 'POTENCIAL';
-export type Tipo = 'pessoas' | 'empresas';
-/** "vencida" é marcada aqui no front quando o servidor pede para entrar de novo. */
-export type Corretor = { id: number; nome: string; email: string; vencida?: boolean };
-export type Periodos = { mesesPessoas: number; mesesEmpresas: number };
+// Everything that talks to the backend goes through here.
+export type Status = 'CLIENT' | 'LEAD';
+export type Kind = 'people' | 'companies';
+/** "expired" is set here in the frontend when the server asks to log in again. */
+export type Broker = { id: number; name: string; email: string; expired?: boolean };
+export type ReminderIntervals = { personMonths: number; companyMonths: number };
 
-/** Pessoa ou empresa. Os campos próprios de cada uma estão em cadastros.ts. */
-export type Cadastro = {
+/** Person or company. The fields specific to each are in contacts.ts. */
+export type Contact = {
   id: number;
-  situacao: Situacao;
-  dataPlano: string | null;
-  ultimoContato: string;
-  proximoContato: string;
-  [campo: string]: string | number | null;
+  status: Status;
+  planDate: string | null;
+  lastContact: string;
+  nextContact: string;
+  [field: string]: string | number | null;
 };
-export type Filtro = 'TODOS' | 'ATRASADOS' | 'CLIENTES' | 'POTENCIAIS';
-export type Fone = { rotulo: string; numero: string };
-export type Tarefa = {
-  data: string;
-  tipo: 'ANIVERSARIO' | 'CONTATO';
-  origem: 'PESSOA' | 'EMPRESA';
-  cadastroId: number;
-  titulo: string;
-  empresa: string | null;
-  responsavel: string | null;
-  situacao: Situacao;
-  dataPlano: string | null;
-  ultimoContato: string;
-  atrasadoDesde: string | null;
-  operadora: string | null;
-  plano: string | null;
-  idade: number | null;
-  telefones: Fone[];
+export type ContactFilter = 'ALL' | 'OVERDUE' | 'CLIENTS' | 'LEADS';
+export type Phone = { label: string; number: string };
+export type Task = {
+  date: string;
+  type: 'BIRTHDAY' | 'FOLLOW_UP';
+  source: 'PERSON' | 'COMPANY';
+  contactId: number;
+  title: string;
+  company: string | null;
+  contactPerson: string | null;
+  status: Status;
+  planDate: string | null;
+  lastContact: string;
+  overdueSince: string | null;
+  insurer: string | null;
+  plan: string | null;
+  age: number | null;
+  phones: Phone[];
 };
-export type Agenda = { hoje: string; semCadastros: boolean; tarefas: Tarefa[] };
+export type Schedule = { today: string; noContacts: boolean; tasks: Task[] };
 
-/** Um cadastro em conferência na importação. Datas em dd/mm/aaaa. */
-export type Linha = {
-  tipo: 'PESSOA' | 'EMPRESA'; situacao: Situacao;
-  nome: string; telefone: string; telefone2: string; cnpj: string; telefoneDecisor: string; telefoneRh: string; telefoneContato: string;
-  responsavel: string; nascimento: string; dataPlano: string; ultimoContato: string; operadora: string; plano: string;
+/** A contact under review in the import. Dates are dd/mm/yyyy. */
+export type ImportRow = {
+  type: 'PERSON' | 'COMPANY'; status: Status;
+  name: string; phone: string; phone2: string; cnpj: string; decisionMakerPhone: string; hrPhone: string; contactPhone: string;
+  contactPerson: string; birthDate: string; planDate: string; lastContact: string; insurer: string; plan: string;
 };
-export type Conferencia = { erros: Record<string, string>; repetida: string | null };
+export type RowReview = { errors: Record<string, string>; duplicate: string | null };
 
-export class ErroApi extends Error {
-  constructor(public status: number, mensagem: string, public campos: Record<string, string> = {}) {
-    super(mensagem);
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public fields: Record<string, string> = {}) {
+    super(message);
   }
 }
 
-let aoVencerSessao = () => {};
-/** Define o que fazer quando o servidor pede para entrar de novo (veja main.tsx). */
-export const quandoSessaoVencer = (acao: () => void) => { aoVencerSessao = acao; };
+let onSessionExpired = () => {};
+/** Sets what to do when the server asks to log in again (see main.tsx). */
+export const setSessionExpiredHandler = (action: () => void) => { onSessionExpired = action; };
 
-async function chamar<T>(metodo: string, url: string, corpo?: unknown): Promise<T> {
+async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const csrf = /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1];
-  let resposta: Response;
+  let response: Response;
   try {
-    resposta = await fetch(url, {
-      method: metodo,
+    response = await fetch(url, {
+      method: method,
       headers: {
-        ...(corpo !== undefined && !(corpo instanceof FormData) && { 'Content-Type': 'application/json' }),
+        ...(body !== undefined && !(body instanceof FormData) && { 'Content-Type': 'application/json' }),
         ...(csrf && { 'X-XSRF-TOKEN': decodeURIComponent(csrf) }),
       },
-      body: corpo === undefined || corpo instanceof FormData ? corpo : JSON.stringify(corpo),
+      body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
     });
   } catch {
-    throw new ErroApi(0, 'Sem conexão com o servidor. Tente de novo.');
+    throw new ApiError(0, 'Sem conexão com o servidor. Tente de novo.');
   }
-  const texto = await resposta.text();
-  if (resposta.ok) return (texto ? JSON.parse(texto) : undefined) as T;
-  if (resposta.status === 401 && url !== '/api/acesso/eu') {
-    aoVencerSessao();
-    throw new ErroApi(401, 'Foi preciso entrar de novo. Agora é só repetir o que você estava fazendo.');
+  const text = await response.text();
+  if (response.ok) return (text ? JSON.parse(text) : undefined) as T;
+  if (response.status === 401 && url !== '/api/auth/me') {
+    onSessionExpired();
+    throw new ApiError(401, 'Foi preciso entrar de novo. Agora é só repetir o que você estava fazendo.');
   }
-  let erro: { mensagem?: string; campos?: Record<string, string> } = {};
-  try { erro = JSON.parse(texto); } catch { /* resposta sem JSON */ }
-  throw new ErroApi(resposta.status, erro.mensagem ?? (resposta.status === 404 ? 'Cadastro não encontrado.' : 'Algo deu errado. Tente de novo.'), erro.campos);
+  let error: { message?: string; fields?: Record<string, string> } = {};
+  try { error = JSON.parse(text); } catch { /* response without JSON */ }
+  throw new ApiError(response.status, error.message ?? (response.status === 404 ? 'Cadastro não encontrado.' : 'Algo deu errado. Tente de novo.'), error.fields);
 }
 
-function arquivo(conteudo: Blob) {
-  const dados = new FormData();
-  dados.append('arquivo', conteudo);
-  return dados;
+function toFormData(content: Blob) {
+  const data = new FormData();
+  data.append('file', content);
+  return data;
 }
 
 export const api = {
-  // null = ninguém logado
-  eu: () => chamar<Corretor>('GET', '/api/acesso/eu').catch((e: ErroApi) => { if (e.status === 401) return null; throw e; }),
-  entrar: (d: { email: string; senha: string }) => chamar<Corretor>('POST', '/api/acesso/entrar', d),
-  cadastrar: (d: { nome: string; email: string; senha: string }) => chamar<Corretor>('POST', '/api/acesso/cadastro', d),
-  sair: () => chamar<void>('POST', '/api/acesso/sair'),
+  // null = nobody logged in
+  me: () => request<Broker>('GET', '/api/auth/me').catch((e: ApiError) => { if (e.status === 401) return null; throw e; }),
+  login: (d: { email: string; password: string }) => request<Broker>('POST', '/api/auth/login', d),
+  register: (d: { name: string; email: string; password: string }) => request<Broker>('POST', '/api/auth/register', d),
+  logout: () => request<void>('POST', '/api/auth/logout'),
 
-  agenda: (de: string, ate: string) => chamar<Agenda>('GET', `/api/agenda?de=${de}&ate=${ate}`),
-  periodos: () => chamar<Periodos>('GET', '/api/periodos'),
-  salvarPeriodos: (p: Periodos) => chamar<Periodos>('PUT', '/api/periodos', p),
-  criarExemplos: () => chamar<void>('POST', '/api/exemplos'),
+  schedule: (from: string, to: string) => request<Schedule>('GET', `/api/schedule?from=${from}&to=${to}`),
+  reminders: () => request<ReminderIntervals>('GET', '/api/reminders'),
+  saveReminders: (p: ReminderIntervals) => request<ReminderIntervals>('PUT', '/api/reminders', p),
+  createSamples: () => request<void>('POST', '/api/samples'),
 
-  listar: (tipo: Tipo, busca: string, filtro: Filtro, pagina: number) =>
-    chamar<{ itens: Cadastro[]; total: number }>('GET', `/api/${tipo}?${new URLSearchParams({ busca, filtro, pagina: String(pagina) })}`),
-  ver: (tipo: Tipo, id: number) => chamar<Cadastro>('GET', `/api/${tipo}/${id}`),
-  salvar: (tipo: Tipo, id: number | null, dados: Record<string, unknown>) =>
-    id ? chamar<Cadastro>('PUT', `/api/${tipo}/${id}`, dados) : chamar<Cadastro>('POST', `/api/${tipo}`, dados),
-  excluir: (tipo: Tipo, id: number) => chamar<void>('DELETE', `/api/${tipo}/${id}`),
-  registrarContato: (tipo: Tipo, id: number, data: string) => chamar<Cadastro>('PUT', `/api/${tipo}/${id}/ultimo-contato`, { data }),
-  darParabens: (tipo: Tipo, id: number) => chamar<void>('PUT', `/api/${tipo}/${id}/parabens`),
-  desfazerParabens: (tipo: Tipo, id: number) => chamar<void>('DELETE', `/api/${tipo}/${id}/parabens`),
+  list: (kind: Kind, search: string, filter: ContactFilter, page: number) =>
+    request<{ items: Contact[]; total: number }>('GET', `/api/${kind}?${new URLSearchParams({ search, filter, page: String(page) })}`),
+  get: (kind: Kind, id: number) => request<Contact>('GET', `/api/${kind}/${id}`),
+  save: (kind: Kind, id: number | null, data: Record<string, unknown>) =>
+    id ? request<Contact>('PUT', `/api/${kind}/${id}`, data) : request<Contact>('POST', `/api/${kind}`, data),
+  remove: (kind: Kind, id: number) => request<void>('DELETE', `/api/${kind}/${id}`),
+  logContact: (kind: Kind, id: number, date: string) => request<Contact>('PUT', `/api/${kind}/${id}/last-contact`, { date }),
+  congratulate: (kind: Kind, id: number) => request<void>('PUT', `/api/${kind}/${id}/congratulations`),
+  undoCongratulate: (kind: Kind, id: number) => request<void>('DELETE', `/api/${kind}/${id}/congratulations`),
 
-  opcoesImportacao: () => chamar<{ fotoLigada: boolean }>('GET', '/api/importacao'),
-  lerPlanilha: (a: File) => chamar<{ linhas: Linha[]; colunasIgnoradas: string[] }>('POST', '/api/importacao/planilha', arquivo(a)),
-  lerFoto: (foto: Blob) => chamar<{ linha: Linha; duvida: string }[]>('POST', '/api/importacao/foto', arquivo(foto)),
-  conferir: (linhas: Linha[]) => chamar<{ conferencias: Conferencia[] }>('POST', '/api/importacao/conferir', { linhas }),
-  importar: (linhas: Linha[]) => chamar<{ gravadas: number; conferencias: Conferencia[] }>('POST', '/api/importacao', { linhas }),
+  importOptions: () => request<{ photoEnabled: boolean }>('GET', '/api/imports'),
+  readSpreadsheet: (a: File) => request<{ rows: ImportRow[]; ignoredColumns: string[] }>('POST', '/api/imports/spreadsheet', toFormData(a)),
+  readPhoto: (photo: Blob) => request<{ row: ImportRow; uncertainty: string }[]>('POST', '/api/imports/photo', toFormData(photo)),
+  reviewRows: (rows: ImportRow[]) => request<{ reviews: RowReview[] }>('POST', '/api/imports/review', { rows }),
+  importRows: (rows: ImportRow[]) => request<{ saved: number; reviews: RowReview[] }>('POST', '/api/imports', { rows }),
 };

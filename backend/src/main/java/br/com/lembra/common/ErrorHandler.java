@@ -1,0 +1,58 @@
+package br.com.lembra.common;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+
+/** Form errors always reach the frontend as { message, fields: { field: message } }. */
+@RestControllerAdvice
+class ErrorHandler {
+    record ErrorResponse(String message, Map<String, String> fields) {}
+
+    @ExceptionHandler
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    ErrorResponse invalid(MethodArgumentNotValidException e) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        e.getFieldErrors().forEach(f -> fields.putIfAbsent(f.getField(), f.getDefaultMessage()));
+        return new ErrorResponse("Confira os campos destacados.", fields);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    ErrorResponse fileTooLarge() {
+        return new ErrorResponse("O arquivo passa de 10 MB. Envie um menor.", Map.of());
+    }
+
+    /** Without this, Spring would log the received text, which may contain a password or client data. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    ErrorResponse unreadable() {
+        return new ErrorResponse("Não entendi os dados enviados. Confira e tente de novo.", Map.of());
+    }
+
+    /** The database refused the data, for example because of an unsupported character. Hibernate already logs the reason. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    ErrorResponse rejected() {
+        return new ErrorResponse("Não foi possível usar estes dados. Confira e tente de novo.", Map.of());
+    }
+
+    /** Another request deleted the contact while this one was running. */
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    void alreadyDeleted() {}
+
+    @ExceptionHandler
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    ErrorResponse ruleBroken(RuleException e) {
+        return new ErrorResponse(e.getMessage(), Map.of(e.getField(), e.getMessage()));
+    }
+}

@@ -1,4 +1,4 @@
-# Uma imagem só: o front compilado vai dentro do back-end Java.
+# A single image: the built frontend goes inside the Java backend.
 FROM node:22-alpine AS front
 WORKDIR /front
 COPY frontend/package*.json ./
@@ -15,8 +15,8 @@ COPY --from=front /front/dist ./src/main/resources/static
 RUN mvn -q -B package -DskipTests
 
 FROM eclipse-temurin:21-jre-alpine
-RUN adduser -D crm
-USER crm
-COPY --from=back /back/target/crm-corretor-*.jar /app.jar
+RUN adduser -D lembra
+USER lembra
+COPY --from=back /back/target/lembra-*.jar /app.jar
 EXPOSE 8080
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app.jar"]
