@@ -14,9 +14,10 @@ import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import { useState, type MouseEvent } from 'react';
+import type { MouseEvent } from 'react';
 import type { Phone } from '../api';
 import { formatPhone } from '../formats';
+import { useLayer } from './layer';
 import { useWideScreen } from './wideScreen';
 
 type Props = {
@@ -30,12 +31,12 @@ const dial = (f: Phone) => `tel:+55${f.number}`;
 /** With one phone, calls right away. With several, asks which one. */
 export function CallButton({ phones, name, detail, appearance }: Props) {
   const wide = useWideScreen();
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const { data: anchor, show, hide: close } = useLayer<HTMLElement>();
   const [first, ...others] = phones;
   if (!first) return appearance === 'icon' ? null : <Typography variant="body2" color="textSecondary">Sem telefone</Typography>;
 
-  const close = () => setAnchor(null);
-  const openPicker = { onClick: (e: MouseEvent<HTMLElement>) => setAnchor(e.currentTarget), 'aria-haspopup': wide ? 'menu' as const : 'dialog' as const };
+  const closeAfterCall = () => setTimeout(close, 500); // going back right away could cancel the call
+  const openPicker = { onClick: (e: MouseEvent<HTMLElement>) => show(e.currentTarget), 'aria-haspopup': wide ? 'menu' as const : 'dialog' as const };
   const action = others.length ? openPicker : { href: dial(first) };
   const number = formatPhone(first.number);
 
@@ -58,7 +59,7 @@ export function CallButton({ phones, name, detail, appearance }: Props) {
       {wide ? (
         <Menu anchorEl={anchor} open={!!anchor} onClose={close}>
           {phones.map((f) => (
-            <MenuItem key={f.label} component="a" href={dial(f)} onClick={close} sx={{ minHeight: 44, gap: 1.5 }}>
+            <MenuItem key={f.label} component="a" href={dial(f)} onClick={closeAfterCall} sx={{ minHeight: 44, gap: 1.5 }}>
               <PhoneRounded color="primary" fontSize="small" />
               <Typography sx={{ fontWeight: 600, minWidth: 84 }}>{f.label}</Typography>{formatPhone(f.number)}
             </MenuItem>
@@ -75,7 +76,7 @@ export function CallButton({ phones, name, detail, appearance }: Props) {
           </Stack>
           <List disablePadding>
             {phones.map((f) => (
-              <ListItemButton key={f.label} component="a" href={dial(f)} onClick={close} sx={{ px: 2.5, minHeight: 60 }}>
+              <ListItemButton key={f.label} component="a" href={dial(f)} onClick={closeAfterCall} sx={{ px: 2.5, minHeight: 60 }}>
                 <ListItemIcon sx={{ minWidth: 40 }}><PhoneRounded color="primary" /></ListItemIcon>
                 <ListItemText primary={f.label} secondary={formatPhone(f.number)} slotProps={{ primary: { sx: { fontWeight: 600 } } }} />
               </ListItemButton>

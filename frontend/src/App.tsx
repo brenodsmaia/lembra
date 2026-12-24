@@ -23,6 +23,7 @@ import { api, type Broker, type Kind } from './api';
 import { useToast } from './components/Toasts';
 import { LoadError } from './components/LoadError';
 import { Logo } from './components/Logo';
+import { goBack } from './components/layer';
 import { ContactSheet, type OpenedContact } from './components/ContactSheet';
 import { ScheduleScreen } from './screens/ScheduleScreen';
 import { LoginScreen } from './screens/LoginScreen';
@@ -51,7 +52,7 @@ export function App() {
 }
 
 function Shell({ me }: { me: Broker }) {
-  const { pathname, search, state } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const showToast = useToast();
@@ -59,7 +60,18 @@ function Shell({ me }: { me: Broker }) {
   const match = /^(people|companies)-(new|\d+)$/.exec(new URLSearchParams(search).get('contact') ?? '');
   const sheet: OpenedContact | null = match && { kind: match[1] as Kind, id: match[2] === 'new' ? null : Number(match[2]) };
   const openContact = ({ kind, id }: OpenedContact) => navigate(`${pathname}?contact=${kind}-${id ?? 'new'}`, { state: { fromScreen: true } });
-  const close = () => (state?.fromScreen ? navigate(-1) : navigate(pathname, { replace: true }));
+  /** Closes the sheet and any dialog over it. Reads the browser's current step, because a save may finish after the Back button. */
+  const close = () => {
+    if (!new URLSearchParams(window.location.search).has('contact')) return;
+    const { fromScreen, layers = 0 } = window.history.state?.usr ?? {};
+    const showScreen = () => navigate(pathname, { replace: true });
+    if (fromScreen) return goBack(() => navigate(-1 - layers));
+    if (!layers) return showScreen();
+    goBack(() => {
+      window.addEventListener('popstate', showScreen, { once: true });
+      navigate(-layers);
+    });
+  };
   const [items, setItems] = useState<Item[]>([]); // kept here so the list survives switching screens
   const logout = async () => {
     if (items.length && !window.confirm('A lista da tela Importar ainda não foi gravada e será perdida. Sair mesmo assim?')) return;
@@ -105,7 +117,7 @@ function Shell({ me }: { me: Broker }) {
             aria-current={pathname === t.route ? 'page' : undefined} />)}
         </BottomNavigation>
       </Paper>
-      <ContactSheet opened={sheet} onClose={close} />
+      <ContactSheet opened={sheet} onClose={close} onReopen={openContact} loggedOut={!!me.expired} />
     </>
   );
 }
