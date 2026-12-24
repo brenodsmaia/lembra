@@ -32,6 +32,13 @@ All optional, in a `.env` file in this folder (it does not go to Git). Run `dock
 | `ANTHROPIC_API_KEY` | Turns on photo reading |
 | `PHOTOS_PER_DAY` | Photos per broker each day (40) |
 | `PHOTOS_PER_DAY_TOTAL` | Photos of all brokers together each day (200) |
+| `SMTP_HOST` | Mail server. Turns on password recovery and email confirmation |
+| `SMTP_PORT` | 587 (default) or 465. The connection must be encrypted |
+| `SMTP_USER`, `SMTP_PASSWORD` | Login of the mail server |
+| `MAIL_FROM` | Address that sends the emails. Required with `SMTP_HOST` |
+| `SITE_URL` | Start of the links in the emails (`http://localhost:8080`). On the internet it comes from `DOMAIN` |
+
+Only a confirmed email can recover the password, so a mistyped address never gives a stranger access. What to do for someone who never confirmed is in [docs/deploy-aws.md](docs/deploy-aws.md#email-optional).
 
 ## Develop
 
@@ -51,7 +58,7 @@ Tests: `cd backend && mvn test` (uses Docker to create a temporary PostgreSQL).
 
 It is a single backend, split into modules (one package each):
 
-- `auth`: accounts (including their deletion), login and security
+- `auth`: accounts (including their deletion), login, security and the emails with links
 - `people` and `companies`: one module, one class and one table for each
 - `reminders`: how many months between reminders
 - `schedule`: merges people and companies into the tasks of the day and month
@@ -63,7 +70,7 @@ Migrations `V1` to `V5` are in Portuguese. Flyway does not allow changing a migr
 
 ### Add a new field (e.g. city, for people)
 
-1. New migration `V7__add_city.sql` (use the next free number): `alter table person add column city varchar(80);`. Never edit a migration that was already used.
+1. New migration `V8__add_city.sql` (use the next free number): `alter table person add column city varchar(80);`. Never edit a migration that was already used.
 2. Add the field to `Person`, `PersonData` and `PersonResponse` (inside `PersonController`).
 3. Add a line to `frontend/src/contacts.ts`. The list of suggested insurers is also in that file.
 
@@ -137,5 +144,5 @@ The old version does not work with the renamed tables. To go back, keep the new 
 
 Until these are done, use only made-up clients online:
 
-- Password recovery and email confirmation (they need an email service).
+- Password recovery and email confirmation: ready, but off until you [set up an email service](docs/deploy-aws.md#email-optional).
 - LGPD (the Brazilian data protection law): fill in the gaps of the privacy policy and have a lawyer review it.

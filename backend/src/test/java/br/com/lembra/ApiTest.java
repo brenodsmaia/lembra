@@ -68,6 +68,18 @@ class ApiTest {
         send(post("/api/auth/login"), null, "{'email':'login@teste.local','password':'segredo-123'}").andExpect(status().isTooManyRequests());
     }
 
+    /** The settings of this class have no mail server, as in a new install. */
+    @Test
+    void withoutAMailServerNothingIsOfferedAndNothingFails() throws Exception {
+        mvc.perform(get("/api/auth/options")).andExpect(status().isOk()).andExpect(jsonPath("$.emailEnabled").value(false));
+        Cookie me = signUp("semcorreio@teste.local");
+        mvc.perform(get("/api/auth/account").cookie(me)).andExpect(jsonPath("$.emailEnabled").value(false)).andExpect(jsonPath("$.emailConfirmed").value(false));
+        send(post("/api/auth/password/forgot"), null, "{'email':'semcorreio@teste.local'}").andExpect(status().isAccepted());
+        send(post("/api/auth/email/confirmation"), me, "{}").andExpect(status().isAccepted());
+        assertThat(sql.sql("select count(*) from account_token").query(Integer.class).single()).isZero();
+        mvc.perform(get("/actuator/health")).andExpect(status().isOk());
+    }
+
     /** The session user is also a Principal, whose getName() is the id. The screen needs the broker's real name. */
     @Test
     void accountResponsesHaveTheBrokersNameNotTheId() throws Exception {

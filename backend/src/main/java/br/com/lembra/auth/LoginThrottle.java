@@ -36,4 +36,7 @@ class LoginThrottle {
         byAddress.forgive(address);
         byEmailAndAddress.forgive(email + " " + address);
     }
+
+    /** Whoever forgot the password probably tried many before asking for a new one, which must work right away. */
+    void passwordChanged(String email, String address) { byEmailAndAddress.clear(email + " " + address); }
 }

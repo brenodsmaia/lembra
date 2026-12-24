@@ -4,6 +4,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import java.time.Instant;
+import java.util.Locale;
 
 @Entity
 class Broker {
@@ -13,6 +15,7 @@ class Broker {
     String name;
     String email;
     String passwordHash;
+    Instant emailConfirmedAt;
 
     protected Broker() {}
 
@@ -21,4 +24,6 @@ class Broker {
         this.email = email;
         this.passwordHash = passwordHash;
     }
+
+    static String normalizeEmail(String email) { return email.trim().toLowerCase(Locale.ROOT); }
 }

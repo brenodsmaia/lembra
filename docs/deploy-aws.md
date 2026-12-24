@@ -6,7 +6,7 @@ One small server in São Paulo runs everything: the site with HTTPS, the app and
 
 - Only you can do these steps: they create an account in your name, with your card, and passwords that nobody else should see. Do not paste passwords, codes or the `.env` file in chats, emails or GitHub (this repository is public).
 - **Use only made-up clients online for now.** Real client data needs a finished privacy policy first (LGPD, the Brazilian data protection law): today's is a draft, with gaps to fill in and a legal review to do. See [BACKLOG.md](../BACKLOG.md).
-- **There is no password recovery yet.** Whoever forgets the password loses access to the account, so keep it in a password manager.
+- **There is no password recovery until you set up [email](#email-optional).** Until then, whoever forgets the password loses access to the account, so keep it in a password manager.
 - AWS changes its screens often. If a name here is different, look for the closest one.
 
 ## What it costs
@@ -121,7 +121,7 @@ Open `https://your-domain`. Create your account with the invite code. To invite 
     sh deploy/backup.sh              # must end with "Copied to s3://..."
     echo '15 6 * * * root sh /opt/lembra/deploy/backup.sh 2>&1 | logger -t lembra-backup' > /etc/cron.d/lembra-backup
 
-It runs at 3:15 in the morning, Brasília time (the server clock is in UTC). The last 7 stay on the server and 35 days stay in S3, both encrypted by AWS. Login sessions are left out.
+It runs at 3:15 in the morning, Brasília time (the server clock is in UTC). The last 7 stay on the server and 35 days stay in S3, both encrypted by AWS. Login sessions and the links sent by email are left out.
 
 **The alarm** emails you when a day goes by without a backup, whatever the reason, including the server being off:
 
@@ -145,6 +145,25 @@ Check that the numbers make sense. They add up the clients of every account, so 
 To bring a backup back for real, use `replace` instead of `test`. The site stops for about a minute and may take a few more seconds to answer after the script says "Done". The previous data stays in a database with the name shown at the end. First [delete again the accounts that came back](#deleting-accounts-again-after-a-restore). Once all is well, delete it with `docker compose exec db dropdb -U postgres THAT-NAME`.
 
 **If the server is lost**, repeat steps 4 to 6 (pointing the domain to the new address), then copy the latest backup from S3 and use `restore.sh replace`.
+
+## Email (optional)
+
+Turns on password recovery and email confirmation. You need an email service that accepts SMTP, with your domain verified in it (it asks for some DNS records). Turn **click tracking off** there: it would record the secret links. AWS blocks port 25, so use 587 or 465; the connection must be encrypted.
+
+Fill in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `MAIL_FROM` in `/opt/lembra/.env` (remove the `#`), run `docker compose up -d` there, and test with your own account: confirm the email, then use "Esqueci minha senha". If nothing arrives, look for "Could not send an email" in `docker compose logs app`. If the app does not start, the same log names the setting that is missing.
+
+**Someone forgot the password and never confirmed the email.** The site sends them nothing, on purpose. First make sure of who is asking, for example by calling a number you already had: whoever reads that mailbox will get into the account. Then, in `/opt/lembra` as root, confirm the email for them (in lowercase) and tell them to use "Esqueci minha senha". It must answer `UPDATE 1`:
+
+    docker compose exec db psql -U postgres -d lembra -c "update broker set email_confirmed_at = now() where email = 'ana@example.com'"
+
+**The email of an account is wrong.** After the same check, change it. This also cancels the links already sent and logs the account out everywhere:
+
+    docker compose exec db psql -U postgres -d lembra -1 \
+      -c "delete from account_token where broker_id = (select id from broker where email = 'wrong@example.com')" \
+      -c "delete from spring_session where principal_name = (select id::text from broker where email = 'wrong@example.com')" \
+      -c "update broker set email = 'right@example.com', email_confirmed_at = null where email = 'wrong@example.com'"
+
+They log in with the new address and confirm it in "Minha conta". If they also forgot the password, run the first command with the new address.
 
 ## Update
 
