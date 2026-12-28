@@ -31,6 +31,7 @@ public class Company extends Contact {
         contactPerson = Texts.blankToNull(d.contactPerson());
         track(d.status(), d.planDate(), d.lastContact(), d.birthDate());
         setPlan(d.insurer(), d.plan());
+        setNotes(d.notes());
     }
 
     public String getTradeName() { return tradeName; }

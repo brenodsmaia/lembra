@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Transactional
 class PersonController {
     record PersonResponse(Long id, String name, String phone, String phone2, String birthDate, Status status,
-                          LocalDate planDate, LocalDate lastContact, LocalDate nextContact, String insurer, String plan) {}
+                          LocalDate planDate, LocalDate lastContact, LocalDate nextContact, String insurer, String plan, String notes) {}
 
     private final PersonRepository people;
     private final ReminderService reminders;
@@ -99,6 +99,6 @@ class PersonController {
 
     private static PersonResponse toResponse(Person p, int months) {
         return new PersonResponse(p.getId(), p.getName(), p.getPhone(), p.getPhone2(), p.getBirthDate(),
-                p.getStatus(), p.getPlanDate(), p.getLastContact(), p.nextContact(months), p.getInsurer(), p.getPlan());
+                p.getStatus(), p.getPlanDate(), p.getLastContact(), p.nextContact(months), p.getInsurer(), p.getPlan(), p.getNotes());
     }
 }

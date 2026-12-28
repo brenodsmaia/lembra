@@ -52,6 +52,7 @@ Proposed by an agent playing the role of a broker. They are hypotheses, to be co
 
 ## Done
 
+- [x] Notes ("Observação") for each person and company
 - [x] Password recovery and email confirmation, off until an email service is set up
 - [x] Account deletion in "Minha conta", and the privacy policy page (still a draft)
 - [x] Ready for the internet: HTTPS, invite code, limits against abuse, daily backups and a restore script

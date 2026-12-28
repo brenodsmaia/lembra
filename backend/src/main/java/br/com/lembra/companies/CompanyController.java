@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 class CompanyController {
     record CompanyResponse(Long id, String tradeName, String cnpj, String decisionMakerPhone, String hrPhone,
                            String contactPhone, String contactPerson, String birthDate, Status status,
-                           LocalDate planDate, LocalDate lastContact, LocalDate nextContact, String insurer, String plan) {}
+                           LocalDate planDate, LocalDate lastContact, LocalDate nextContact, String insurer, String plan, String notes) {}
 
     private final CompanyRepository companies;
     private final ReminderService reminders;
@@ -101,6 +101,6 @@ class CompanyController {
     private static CompanyResponse toResponse(Company c, int months) {
         return new CompanyResponse(c.getId(), c.getTradeName(), c.getCnpj(), c.getDecisionMakerPhone(), c.getHrPhone(),
                 c.getContactPhone(), c.getContactPerson(), c.getBirthDate(),
-                c.getStatus(), c.getPlanDate(), c.getLastContact(), c.nextContact(months), c.getInsurer(), c.getPlan());
+                c.getStatus(), c.getPlanDate(), c.getLastContact(), c.nextContact(months), c.getInsurer(), c.getPlan(), c.getNotes());
     }
 }

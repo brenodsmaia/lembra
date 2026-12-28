@@ -28,11 +28,11 @@ Para falar sobre privacidade: [PREENCHER: e-mail de contato]. [PREENCHER: nome d
 
 ### Dos seus clientes, digitados ou importados por você
 
-- Pessoas: nome, telefones, data de nascimento, operadora e plano.
-- Empresas: nome fantasia, CNPJ, telefones, nome e data de nascimento do responsável, operadora e plano.
+- Pessoas: nome, telefones, data de nascimento, operadora, plano e observação.
+- Empresas: nome fantasia, CNPJ, telefones, nome e data de nascimento do responsável, operadora, plano e observação.
 - Acompanhamento: se já é cliente, data de geração do plano, data do último contato e ano dos últimos parabéns.
 
-O Lembra não tem campos para informações de saúde, como doenças, exames ou tratamentos. Não use os outros campos para isso.
+O Lembra não tem campos para informações de saúde, como doenças, exames ou tratamentos. Não use os outros campos para isso, nem a observação, que é um texto livre.
 
 Planilhas enviadas são lidas na hora. O arquivo não é guardado; ficam só os cadastros que você confirmar.
 

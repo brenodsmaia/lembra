@@ -56,13 +56,13 @@ class SampleController {
     }
 
     private static Person person(LoggedInBroker me, int n, String name, String insurer, String plan, LocalDate planDate, LocalDate contact, LocalDate birthday) {
-        return new Person(me.id(), new PersonData(name, phone(n), phone(n + 20), birthDate(n, birthday), status(planDate), planDate, contact, insurer, plan));
+        return new Person(me.id(), new PersonData(name, phone(n), phone(n + 20), birthDate(n, birthday), status(planDate), planDate, contact, insurer, plan, null));
     }
 
     private static Company company(LoggedInBroker me, int n, String name, String insurer, String plan, String cnpj, String contactPerson,
                                    LocalDate planDate, LocalDate contact, LocalDate birthday) {
         return new Company(me.id(), new CompanyData(name, cnpj, phone(n), phone(n + 20), phone(n + 40), contactPerson,
-                birthDate(n, birthday), status(planDate), planDate, contact, insurer, plan));
+                birthDate(n, birthday), status(planDate), planDate, contact, insurer, plan, null));
     }
 
     private static Status status(LocalDate plan) { return plan == null ? Status.LEAD : Status.CLIENT; }

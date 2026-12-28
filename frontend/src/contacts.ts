@@ -1,7 +1,7 @@
 import type { Contact, Phone, Status, Kind } from './api';
 import { formatCnpj, formatPartialDate, formatPhone } from './formats';
 
-type Field = { id: string; label: string; format?: (t: string) => string; required?: boolean; hint?: string; help?: string; phone?: boolean; digitsOnly?: boolean; options?: string[] };
+type Field = { id: string; label: string; format?: (t: string) => string; required?: boolean; hint?: string; help?: string; phone?: boolean; digitsOnly?: boolean; multiline?: boolean; options?: string[] };
 
 const YEAR_HINT = 'Se não souber o ano, deixe só dia e mês.';
 /** Suggestions for the insurer field. Any other value can be typed. */
@@ -10,6 +10,7 @@ const PLAN_FIELDS: Field[] = [
   { id: 'insurer', label: 'Operadora', hint: 'Ex.: Bradesco Saúde', options: INSURERS },
   { id: 'plan', label: 'Plano', hint: 'Ex.: Top Nacional' },
 ];
+const NOTES_FIELD: Field = { id: 'notes', label: 'Observação', help: 'Não escreva informações de saúde.', multiline: true };
 
 /** To add a form field, add a line here (and the field in the backend). */
 export const CONTACT_KINDS: Record<Kind, {
@@ -24,6 +25,7 @@ export const CONTACT_KINDS: Record<Kind, {
       { id: 'phone2', label: 'Telefone 2', format: formatPhone, phone: true },
       { id: 'birthDate', label: 'Data de nascimento', format: formatPartialDate, hint: 'dd/mm/aaaa', help: YEAR_HINT, digitsOnly: true },
       ...PLAN_FIELDS,
+      NOTES_FIELD,
     ],
   },
   companies: {
@@ -38,6 +40,7 @@ export const CONTACT_KINDS: Record<Kind, {
       { id: 'contactPerson', label: 'Nome do responsável' },
       { id: 'birthDate', label: 'Nascimento do responsável', format: formatPartialDate, hint: 'dd/mm/aaaa', help: YEAR_HINT, digitsOnly: true },
       ...PLAN_FIELDS,
+      NOTES_FIELD,
     ],
   },
 };

@@ -50,12 +50,12 @@ record ImportRow(Type type, String name, String phone, String phone2, String cnp
 
     PersonData toPerson() {
         return new PersonData(name, phone, phone2, birthDate, status, parseDate("planDate", planDate),
-                parseDate("lastContact", lastContact), insurer, plan);
+                parseDate("lastContact", lastContact), insurer, plan, null);
     }
 
     CompanyData toCompany() {
         return new CompanyData(name, cnpj, decisionMakerPhone, hrPhone, contactPhone, contactPerson, birthDate, status,
-                parseDate("planDate", planDate), parseDate("lastContact", lastContact), insurer, plan);
+                parseDate("planDate", planDate), parseDate("lastContact", lastContact), insurer, plan, null);
     }
 
     static String withoutAccents(String text) {
