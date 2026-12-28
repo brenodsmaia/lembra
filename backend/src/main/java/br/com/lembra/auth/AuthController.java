@@ -7,9 +7,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -18,6 +16,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,26 +32,33 @@ class AuthController {
     record SignUpRequest(
             @NotBlank(message = "Informe seu nome.") @Size(max = 120, message = "Use até 120 caracteres.") String name,
             @NotBlank(message = "Informe seu e-mail.") @Email(message = "E-mail inválido.") @Size(max = 180, message = "Use até 180 caracteres.") String email,
-            @NotBlank(message = "Crie uma senha.") @Size(min = 8, message = "Use pelo menos 8 caracteres.") String password,
+            @NewPassword String password,
             String inviteCode) {}
 
     record LoginRequest(@NotBlank(message = "Informe seu e-mail.") @Size(max = 180, message = "Use até 180 caracteres.") String email,
                         @NotBlank(message = "Informe sua senha.") String password) {}
 
-    record SignUpOptions(boolean inviteRequired) {}
+    record Options(boolean inviteRequired, boolean emailEnabled) {}
 
     private final BrokerRepository brokers;
     private final PasswordEncoder passwordEncoder;
     private final LoginThrottle throttle;
     private final SignUpGate signUpGate;
+    private final BrokerSessions sessions;
+    private final AccountEmails emails;
+    private final EmailLinkThrottle emailThrottle;
     private final HttpSessionSecurityContextRepository session = new HttpSessionSecurityContextRepository();
     private final String dummyHash;
 
-    AuthController(BrokerRepository brokers, PasswordEncoder passwordEncoder, LoginThrottle throttle, SignUpGate signUpGate) {
+    AuthController(BrokerRepository brokers, PasswordEncoder passwordEncoder, LoginThrottle throttle, SignUpGate signUpGate,
+                   BrokerSessions sessions, AccountEmails emails, EmailLinkThrottle emailThrottle) {
         this.brokers = brokers;
         this.passwordEncoder = passwordEncoder;
         this.throttle = throttle;
         this.signUpGate = signUpGate;
+        this.sessions = sessions;
+        this.emails = emails;
+        this.emailThrottle = emailThrottle;
         this.dummyHash = passwordEncoder.encode("no-account");
     }
 
@@ -60,19 +66,19 @@ class AuthController {
     LoggedInBroker me(@AuthenticationPrincipal LoggedInBroker broker) { return broker; }
 
     @GetMapping("/options")
-    SignUpOptions options() { return new SignUpOptions(signUpGate.inviteRequired()); }
+    Options options() { return new Options(signUpGate.inviteRequired(), emails.enabled()); }
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     LoggedInBroker register(@Valid @RequestBody SignUpRequest data, HttpServletRequest req, HttpServletResponse res) {
         signUpGate.check(data.inviteCode, ClientAddress.of(req));
-        if (data.password.getBytes(StandardCharsets.UTF_8).length > 72) // BCrypt limit
-            throw new RuleException("password", "Use uma senha menor.");
-        String email = normalize(data.email);
+        String email = Broker.normalizeEmail(data.email);
         // Checking first avoids a database error, which would write the email to the PostgreSQL log.
         if (brokers.existsByEmail(email)) throw new RuleException("email", "Já existe uma conta com este e-mail.");
         try {
-            return startSession(brokers.saveAndFlush(new Broker(data.name.trim(), email, passwordEncoder.encode(data.password))), req, res);
+            Broker broker = brokers.saveAndFlush(new Broker(data.name.trim(), email, passwordEncoder.encode(data.password)));
+            if (emailThrottle.allowsSignUpEmail(email)) emails.sendConfirmation(broker.id);
+            return startSession(broker, req, res);
         } catch (DataIntegrityViolationException e) {
             throw new RuleException("email", "Já existe uma conta com este e-mail.");
         }
@@ -80,7 +86,7 @@ class AuthController {
 
     @PostMapping("/login")
     LoggedInBroker login(@Valid @RequestBody LoginRequest data, HttpServletRequest req, HttpServletResponse res) {
-        String email = normalize(data.email);
+        String email = Broker.normalizeEmail(data.email);
         String address = ClientAddress.of(req);
         throttle.attempt(email, address);
         Optional<Broker> broker = brokers.findByEmail(email);
@@ -90,7 +96,12 @@ class AuthController {
             throw new RuleException("password", "E-mail ou senha incorretos.");
         }
         throttle.succeeded(email, address);
-        return startSession(broker.get(), req, res);
+        LoggedInBroker loggedIn = startSession(broker.get(), req, res);
+        if (!sessions.stillValid(broker.get())) {
+            new SecurityContextLogoutHandler().logout(req, res, null);
+            throw new RuleException("password", "E-mail ou senha incorretos.");
+        }
+        return loggedIn;
     }
 
     private LoggedInBroker startSession(Broker broker, HttpServletRequest req, HttpServletResponse res) {
@@ -102,6 +113,4 @@ class AuthController {
         session.saveContext(context, req, res);
         return loggedIn;
     }
-
-    private static String normalize(String email) { return email.trim().toLowerCase(Locale.ROOT); }
 }

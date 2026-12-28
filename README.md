@@ -32,6 +32,13 @@ All optional, in a `.env` file in this folder (it does not go to Git). Run `dock
 | `ANTHROPIC_API_KEY` | Turns on photo reading |
 | `PHOTOS_PER_DAY` | Photos per broker each day (40) |
 | `PHOTOS_PER_DAY_TOTAL` | Photos of all brokers together each day (200) |
+| `SMTP_HOST` | Mail server. Turns on password recovery and email confirmation |
+| `SMTP_PORT` | 587 (default) or 465. The connection must be encrypted |
+| `SMTP_USER`, `SMTP_PASSWORD` | Login of the mail server |
+| `MAIL_FROM` | Address that sends the emails. Required with `SMTP_HOST` |
+| `SITE_URL` | Start of the links in the emails (`http://localhost:8080`). On the internet it comes from `DOMAIN` |
+
+Only a confirmed email can recover the password, so a mistyped address never gives a stranger access. What to do for someone who never confirmed is in [docs/deploy-aws.md](docs/deploy-aws.md#email-optional).
 
 ## Develop
 
@@ -51,7 +58,7 @@ Tests: `cd backend && mvn test` (uses Docker to create a temporary PostgreSQL).
 
 It is a single backend, split into modules (one package each):
 
-- `auth`: accounts (including their deletion), login and security
+- `auth`: accounts (including their deletion), login, security and the emails with links
 - `people` and `companies`: one module, one class and one table for each
 - `reminders`: how many months between reminders
 - `schedule`: merges people and companies into the tasks of the day and month
@@ -63,7 +70,7 @@ Migrations `V1` to `V5` are in Portuguese. Flyway does not allow changing a migr
 
 ### Add a new field (e.g. city, for people)
 
-1. New migration `V7__add_city.sql` (use the next free number): `alter table person add column city varchar(80);`. Never edit a migration that was already used.
+1. New migration `V8__add_city.sql` (use the next free number): `alter table person add column city varchar(80);`. Never edit a migration that was already used.
 2. Add the field to `Person`, `PersonData` and `PersonResponse` (inside `PersonController`).
 3. Add a line to `frontend/src/contacts.ts`. The list of suggested insurers is also in that file.
 
@@ -88,6 +95,8 @@ Then run `docker compose up -d` again. Each photo is charged to the key's accoun
 ## Privacy and account deletion
 
 **Minha conta** (`/conta`) lets a broker delete the account and every contact in it, after typing the password. It is immediate and cannot be undone. Backups keep the data for about six weeks more; after restoring one, [delete those accounts again](docs/deploy-aws.md#deleting-accounts-again-after-a-restore).
+
+With a mail server set, the same screen shows whether the email is confirmed and sends another link. The links open `/nova-senha` and `/confirmar-email`; the secret goes after `#`, so it never reaches a server log, and the page takes it out of the address at once.
 
 The privacy policy is at `/privacidade`, open to anyone, and its text is in `frontend/src/policy.ts`. **It is a draft.** What only the owner can answer is marked `[PREENCHER: ...]` ("fill in"), and the page shows a draft notice until none is left. It describes the AWS installation, so update it whenever the data stored, the services used or the backup rules change.
 
@@ -137,5 +146,5 @@ The old version does not work with the renamed tables. To go back, keep the new 
 
 Until these are done, use only made-up clients online:
 
-- Password recovery and email confirmation (they need an email service).
+- Password recovery and email confirmation: ready, but off until you [set up an email service](docs/deploy-aws.md#email-optional).
 - LGPD (the Brazilian data protection law): fill in the gaps of the privacy policy and have a lawyer review it.

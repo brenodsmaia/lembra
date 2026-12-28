@@ -109,7 +109,7 @@ class BodySizeTest {
     @Test
     void securityHeadersAndNothingButHealthInActuator() throws Exception {
         var r = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/options")).build(), BodyHandlers.ofString());
-        assertThat(r.body()).isEqualTo("{\"inviteRequired\":false}");
+        assertThat(r.body()).isEqualTo("{\"inviteRequired\":false,\"emailEnabled\":false}");
         assertThat(r.headers().firstValue("Content-Security-Policy").orElseThrow())
                 .contains("script-src 'self';", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'");
         assertThat(r.headers().firstValue("Referrer-Policy")).hasValue("same-origin");

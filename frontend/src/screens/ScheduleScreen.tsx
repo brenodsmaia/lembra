@@ -5,6 +5,8 @@ import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import PersonRounded from '@mui/icons-material/PersonRounded';
 import TuneRounded from '@mui/icons-material/TuneRounded';
+import CloseRounded from '@mui/icons-material/CloseRounded';
+import Alert from '@mui/material/Alert';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -19,11 +21,13 @@ import Typography from '@mui/material/Typography';
 import visuallyHidden from '@mui/utils/visuallyHidden';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Task, type Kind } from '../api';
 import { planOf, STATUS_LABELS } from '../contacts';
 import { useActions } from '../components/actions';
+import { useEmailStatus } from '../components/emailStatus';
+import { focusTitle } from '../components/focusTitle';
 import { LoadError } from '../components/LoadError';
 import type { OpenedContact } from '../components/ContactSheet';
 import { RemindersDialog } from '../components/RemindersDialog';
@@ -38,7 +42,9 @@ const kindOf = (t: Task): Kind => (t.source === 'PERSON' ? 'people' : 'companies
 const colorOf = (t: Task) => (t.type === 'BIRTHDAY' ? 'secondary' : t.source === 'PERSON' ? 'info' : 'warning');
 const keyOf = (t: Task) => `${t.type}-${t.source}-${t.contactId}`;
 
-export function ScheduleScreen({ openContact }: { openContact: OpenHandler }) {
+type ReminderProps = { email: string; reminderClosed: boolean; closeReminder: () => void };
+
+export function ScheduleScreen({ openContact, email, reminderClosed, closeReminder }: { openContact: OpenHandler } & ReminderProps) {
   const wide = useWideScreen();
   const [today, setToday] = useState(() => dayjs().format(ISO));
   const [tab, setTab] = useState<'today' | 'month'>('today'); // phones only
@@ -54,15 +60,20 @@ export function ScheduleScreen({ openContact }: { openContact: OpenHandler }) {
   }, []);
 
   const month = <MonthCalendar month={otherMonth ?? dayjs(today).startOf('month')} changeMonth={setOtherMonth} day={day} choose={(d) => setOtherDay(d === today ? null : d)} />;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const emailStatus = useEmailStatus();
+  const reminder = emailStatus === 'pending' && !reminderClosed
+    && <EmailReminder email={email} onClose={() => { closeReminder(); focusTitle(heading.current); }} />;
   const goBack = () => { setOtherDay(null); setOtherMonth(null); };
   return (
     <>
       {wide ? (
         <Stack spacing={2}>
           <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-            <Typography variant="h5" component="h1">Agenda</Typography>
+            <Typography ref={heading} variant="h5" component="h1" tabIndex={-1} sx={{ outline: 'none' }}>Agenda</Typography>
             <Button variant="outlined" startIcon={<TuneRounded />} onClick={() => setRemindersOpen(true)} sx={{ minHeight: 44, px: 2.5 }}>Lembretes</Button>
           </Stack>
+          {reminder}
           <Box sx={{ display: 'grid', gap: 3, alignItems: 'start', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
             <DayTasks key={day} day={day} openContact={openContact} goBack={goBack} />
             <Box sx={{ position: 'sticky', top: 88, maxHeight: 'calc(100vh - 104px)', overflowY: 'auto', borderRadius: '20px' }}>{month}</Box>
@@ -70,7 +81,7 @@ export function ScheduleScreen({ openContact }: { openContact: OpenHandler }) {
         </Stack>
       ) : (
         <>
-          <Typography component="h1" sx={visuallyHidden}>Agenda</Typography>
+          <Typography ref={heading} component="h1" tabIndex={-1} sx={visuallyHidden}>Agenda</Typography>
           <Stack direction="row" sx={{ alignItems: 'center', mx: -2, mt: -3, mb: 1.5, px: 1, bgcolor: 'background.paper', borderBottom: 1, borderColor: 'divider' }}>
             <Tabs value={tab} onChange={(_, a) => setTab(a)} variant="fullWidth" aria-label="Agenda" sx={{ flex: 1 }}>
               <Tab value="today" label="Hoje" id="tab-today" aria-controls="schedule-panel" />
@@ -78,6 +89,7 @@ export function ScheduleScreen({ openContact }: { openContact: OpenHandler }) {
             </Tabs>
             <IconButton aria-label="Lembretes" onClick={() => setRemindersOpen(true)} sx={{ width: 48, height: 48 }}><TuneRounded /></IconButton>
           </Stack>
+          {reminder && <Box sx={{ mb: 2 }}>{reminder}</Box>}
           <Stack spacing={2} role="tabpanel" id="schedule-panel" aria-labelledby={`tab-${tab}`}>
             {tab === 'month' && month}
             <DayTasks key={`${tab}-${day}`} day={tab === 'today' ? today : day} openContact={openContact} goBack={tab === 'month' ? goBack : undefined} />
@@ -86,6 +98,19 @@ export function ScheduleScreen({ openContact }: { openContact: OpenHandler }) {
       )}
       {remindersOpen && <RemindersDialog onClose={() => setRemindersOpen(false)} />}
     </>
+  );
+}
+
+/** Shows the address because this is where a typo is noticed. A note, not an alert: it must not interrupt a screen reader. */
+function EmailReminder({ email, onClose }: { email: string; onClose: () => void }) {
+  return (
+    <Alert severity="info" role="note" sx={{ '& .MuiAlert-message': { flex: 1, minWidth: 0 }, '& .MuiAlert-action': { pt: 0 } }}
+      action={<IconButton color="inherit" aria-label="Fechar aviso" onClick={onClose} sx={{ width: 44, height: 44 }}><CloseRounded fontSize="small" /></IconButton>}>
+      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: { xs: 'flex-start', md: 'center' }, justifyContent: 'space-between', gap: 1 }}>
+        <Box component="span" sx={{ overflowWrap: 'anywhere', minWidth: 0 }}>Confirme seu e-mail: <Box component="strong" sx={{ fontWeight: 600 }}>{email}</Box>. Sem isso, você não consegue recuperar a senha se esquecer.</Box>
+        <Button color="inherit" variant="outlined" component={Link} to="/conta" sx={{ minHeight: 44, px: 2, flexShrink: 0 }}>Confirmar</Button>
+      </Box>
+    </Alert>
   );
 }
 

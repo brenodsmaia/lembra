@@ -14,6 +14,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,6 +24,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/auth/account")
 class AccountController {
+    record AccountStatus(boolean emailConfirmed, boolean emailEnabled) {}
+
     record DeletionRequest(@NotNull(message = "Recarregue a página e tente de novo.") Long brokerId,
                            @NotBlank(message = "Informe sua senha.") String password) {}
 
@@ -30,17 +33,24 @@ class AccountController {
     private final PasswordEncoder passwordEncoder;
     private final LoginThrottle throttle;
     private final BrokerSessions sessions;
+    private final AccountEmails emails;
     private final JdbcClient db;
     private final TransactionTemplate transaction;
 
     AccountController(BrokerRepository brokers, PasswordEncoder passwordEncoder, LoginThrottle throttle, BrokerSessions sessions,
-                      JdbcClient db, TransactionTemplate transaction) {
+                      AccountEmails emails, JdbcClient db, TransactionTemplate transaction) {
         this.brokers = brokers;
         this.passwordEncoder = passwordEncoder;
         this.throttle = throttle;
         this.sessions = sessions;
+        this.emails = emails;
         this.db = db;
         this.transaction = transaction;
+    }
+
+    @GetMapping
+    AccountStatus status(@AuthenticationPrincipal LoggedInBroker me) {
+        return new AccountStatus(brokers.findById(me.id()).map(b -> b.emailConfirmedAt != null).orElse(false), emails.enabled());
     }
 
     /**

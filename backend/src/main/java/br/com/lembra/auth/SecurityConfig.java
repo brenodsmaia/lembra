@@ -35,7 +35,8 @@ class SecurityConfig {
                 .csrf(CsrfConfigurer::spa) // the frontend sends the XSRF-TOKEN cookie back in the X-XSRF-TOKEN header
                 .addFilterBefore(SecurityConfig::requireLoginForFiles, CsrfFilter.class)
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers("/api/auth/login", "/api/auth/register", "/api/auth/options").permitAll()
+                        .requestMatchers("/api/auth/login", "/api/auth/register", "/api/auth/options",
+                                "/api/auth/password/forgot", "/api/auth/password/reset").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll()) // frontend pages and /actuator/health
                 .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))

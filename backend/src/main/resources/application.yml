@@ -11,7 +11,9 @@ spring:
     hibernate.ddl-auto: validate # Flyway creates and changes tables (db/migration)
   session:
     timeout: 7d
-    jdbc.initialize-schema: never
+    jdbc:
+      initialize-schema: never
+      flush-mode: immediate # login checks the account again after the session is saved (BrokerSessions.stillValid)
   threads.virtual.enabled: true
   jackson.factory.constraints.read.max-token-count: 100000 # a full import has 64 thousand; stops small JSON that becomes huge in memory
   servlet.multipart:
@@ -48,6 +50,24 @@ lembra.login:
 lembra.sign-up:
   invite-code: ${INVITE_CODE:} # empty = anyone can create an account
   attempts-per-address: 20
+lembra.email-links: # see EmailLinkThrottle
+  requests-per-email-and-address: 5
+  requests-per-address: 20
+  requests-per-email: 10
+  resends-per-email: 5
+  sign-ups-per-email: 3
+  sent-total: 300
+  uses-per-address: 50
+
+# Password recovery and email confirmation. Without a mail server, both stay off.
+lembra.site-url: ${SITE_URL:} # the start of the links in the emails. Never taken from the request, which anyone can forge
+lembra.mail:
+  host: ${SMTP_HOST:}
+  port: ${SMTP_PORT:587} # 465 encrypts from the start; any other uses STARTTLS
+  user: ${SMTP_USER:}
+  password: ${SMTP_PASSWORD:}
+  from: ${MAIL_FROM:}
+  require-tls: true # only tests turn it off
 
 # Photo reading with AI (imports module). Without a key, the photo option stays off.
 lembra.photo:
