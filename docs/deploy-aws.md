@@ -11,25 +11,31 @@ One small server in São Paulo runs everything: the site with HTTPS, the app and
 
 ## What it costs
 
-Estimates in US dollars per month, before taxes. **Confirm them in the [AWS calculator](https://calculator.aws/)** with the region São Paulo.
+Estimates in US dollars per month, before taxes, for the region São Paulo. Prices checked on AWS's public price list on 2026-12-24.
 
-| Item | Estimate |
-|---|---|
-| Server `t3.small` (2 GB of memory), about 0.034 per hour | 25 |
-| 30 GB `gp3` disk | 5 |
-| Public address (IPv4), 0.005 per hour | 4 |
-| Backups in S3, email alerts | less than 1 |
-| **Total** | **about 35** |
+| Item | Until 2027-12-31 | From 2028 |
+|---|---|---|
+| Server `t4g.small` (2 GB of memory), 0.0268 per hour | 0 ([free trial](https://aws.amazon.com/ec2/faqs/), 750 hours a month) | 20 |
+| 20 GB `gp3` disk | 3 | 3 |
+| Public address (IPv4), 0.005 per hour | 4 | 4 |
+| Backups in S3, email alerts | less than 1 | less than 1 |
+| **Total** | **about 7** | **about 27** |
 
-Server and disk prices were checked in AWS's public price list on 2026-12-23.
+`t4g` servers have an ARM processor, made by AWS. Lembra was tested on ARM, under emulation, on 2026-12-24.
 
-The domain is separate. New accounts get credits that cover the first months. When AWS asks, know the difference: on the *free plan* the account is **closed** when the credits or the six months run out, taking the site down; on the *paid plan* you start paying instead. See the [Free Tier FAQ](https://aws.amazon.com/free/faqs/).
+**The credits.** Whoever never had an AWS account gets 100 dollars, and up to 100 more for [completing activities](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans-activities.html) (20 each). At about 7 a month, the first 100 would pay for a year. But AWS's own [FAQ](https://aws.amazon.com/free/free-tier-faqs/) says in one place that credits last 6 months and in another that they last 12. Look up the real date in step 1: **after it, the 7 dollars a month go to your card.**
+
+**The domain** is separate, and a free address is enough to start (step 5).
 
 ## 1. Account and spending alert
 
-1. Create the account at https://aws.amazon.com and turn on two-step login (MFA) for it: account name at the top right → **Security credentials** → **Assign MFA device**.
-2. **Billing and Cost Management** → **Budgets** → **Create budget** → **Use a template** → **Monthly cost budget**. Put 45 dollars and your email. This only warns; it does not block spending.
-3. At the top right, choose the region **South America (São Paulo) sa-east-1**. Check it before each step below.
+1. Two choices when creating the account make a difference:
+   - **Sign-up: choose "Sign up for AWS (advanced)".** The other one, "new", [puts accounts from Brazil in Ohio](https://docs.aws.amazon.com/accounts/latest/reference/project-regions.html), in the United States, and does not let you choose São Paulo. See the [comparison](https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html).
+   - **Plan: choose "Paid".** It also gets the credits, and only charges what goes beyond them. The *free plan* never charges, but [does not include trials](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier.html) such as the one for this server. The server would then use up the credits, at about 27 dollars a month, and [the account closes](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html) when they run out or after 6 months, taking the site down.
+2. Turn on two-step login (MFA): account name at the top right → **Security credentials** → **Assign MFA device**.
+3. **Billing and Cost Management** → **Credits**: write down the balance and the **expiration date**, and put a reminder in your calendar for two weeks before it.
+4. **Billing and Cost Management** → **Budgets** → **Create budget** → **Use a template** → **Monthly cost budget**. Put 10 dollars and your email. This only warns; it does not block spending.
+5. At the top right, choose the region **South America (São Paulo) sa-east-1**. Check it before each step below.
 
 ## 2. Storage for the backups
 
@@ -69,23 +75,35 @@ The server gets a role instead of keys, so there is no AWS password stored in it
 | Field | Value |
 |---|---|
 | Name | `lembra` |
-| System image | Ubuntu Server 24.04 LTS, 64-bit (x86) |
-| Instance type | `t3.small` |
+| System image | Ubuntu Server 24.04 LTS, **64-bit (Arm)** |
+| Instance type | `t4g.small`. Any other type is charged from the first hour |
 | Key pair | Proceed without a key pair |
 | Security group | New, with only **HTTPS from anywhere** and **HTTP from anywhere**. **Remove SSH (port 22).** |
-| Storage | 30 GB `gp3`; in the advanced view, **Encrypted: yes** |
+| Storage | 20 GB `gp3`; in the advanced view, **Encrypted: yes** |
 | Advanced → IAM instance profile | `lembra-server` |
 | Advanced → Metadata version | V2 only (token required) |
 | Advanced → Metadata response hop limit | **1** |
-| Advanced → Credit specification | Standard (slows down under heavy use instead of charging extra) |
+| Advanced → Credit specification | **Standard**: slows down under heavy use. The other option, Unlimited, charges extra even during the free trial |
 
 A hop limit of 1 keeps the containers from using the server's permissions: if someone broke into the app, they still could not reach the backups. AWS suggests 2 for containers, but here only the server itself runs the backup.
 
 Then **EC2** → **Elastic IPs** → **Allocate**, and **Associate** it with the instance. Without this the address changes whenever the server stops.
 
-## 5. Domain
+The free trial covers 750 hours a month, enough for **one** server running all the time. A second `t4g.small` is charged.
 
-Buy one (for example at https://registro.br) or use one you already have. In its DNS settings, create a record of type **A**, such as `crm`, pointing to the Elastic IP. Do not create a record of type **AAAA** (IPv6): the limits against abuse rely on seeing the real address of each visitor. Wait until `nslookup crm.yourdomain.com.br` on your computer shows that IP. This can take a few hours. At registro.br, look for the DNS zone option; you may have to turn on the advanced mode first. Continue only after that, or the HTTPS certificate cannot be created.
+**Two days later**, open **Billing and Cost Management** → **Bills** and look for `t4g.small`: it must cost 0. If it does not, stop the server and check the plan and the type before going on.
+
+## 5. Address of the site
+
+HTTPS needs a name; the server's number alone is not enough. Choose one:
+
+**Free, to start: DuckDNS.** Log in at https://www.duckdns.org, create a name such as `lembra-abc` and put the Elastic IP in the **current ip** field. Leave the IPv6 field empty. The address will be `lembra-abc.duckdns.org`. It is a small free service, without guarantees: if it goes down, so does your address. Good for testing, not for brokers who depend on the site.
+
+**Your own domain.** Buy one (for example at https://registro.br) or use one you already have. In its DNS settings, create a record of type **A**, such as `crm`, pointing to the Elastic IP. At registro.br, look for the DNS zone option; you may have to turn on the advanced mode first.
+
+In both cases, do not create a record of type **AAAA** (IPv6): the limits against abuse rely on seeing the real address of each visitor. Wait until `nslookup YOUR-ADDRESS` on your computer shows the Elastic IP, which can take from minutes to a few hours. Continue only after that, or the HTTPS certificate cannot be created.
+
+**To change the address later**, point the new one to the Elastic IP, wait for `nslookup`, change `DOMAIN` in `.env` and run `docker compose up -d`. Everyone has to log in again, and the old address stops working.
 
 ## 6. Install
 
@@ -144,7 +162,7 @@ Check that the numbers make sense. They add up the clients of every account, so 
 
 To bring a backup back for real, use `replace` instead of `test`. The site stops for about a minute and may take a few more seconds to answer after the script says "Done". The previous data stays in a database with the name shown at the end. Once all is well, delete it with `docker compose exec db dropdb -U postgres THAT-NAME`.
 
-**If the server is lost**, repeat steps 4 to 6 (pointing the domain to the new address), then copy the latest backup from S3 and use `restore.sh replace`.
+**If the server is lost**, repeat steps 4 to 6 (pointing the site's address to the new Elastic IP), then copy the latest backup from S3 and use `restore.sh replace`.
 
 ## Update
 
@@ -187,6 +205,10 @@ Run these, and the ones in the next section, after `sudo -i` and `cd /opt/lembra
 | Disk full | `df -h`, then `docker builder prune -f` |
 
 **Never** run `docker compose down -v` on the server: `-v` deletes the database. Never use `docker compose -f compose.yaml` there either, because that is the setup for a home network, without HTTPS.
+
+## Before the free trial ends
+
+The trial of the `t4g.small` ends on **2027-12-31**. From then on the server costs about 20 dollars a month more, without asking. Before that, check whether AWS extended it (it has done so before) or move to something cheaper: the backup and `restore.sh replace` take the data to any server with Docker.
 
 ## Turning everything off
 
