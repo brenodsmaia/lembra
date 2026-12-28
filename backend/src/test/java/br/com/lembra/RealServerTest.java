@@ -49,6 +49,41 @@ class RealServerTest {
         }
     }
 
+    /** The session is saved after the controller, in its own transaction: it must neither wait for the deletion nor bring the session back. */
+    @Test
+    void deletingTheAccountLogsOutEveryDevice() throws Exception {
+        String account = "{\"name\":\"T\",\"email\":\"apagar@teste.local\",\"password\":\"segredo-123\"}";
+        try (var http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).cookieHandler(cookies).build();
+             var noCookies = HttpClient.newHttpClient()) {
+            http.send(request("/api/auth/me").GET().build(), HttpResponse.BodyHandlers.discarding());
+            assertThat(postJson(http, "/api/auth/register", account)).isEqualTo(201);
+            String computer = cookie("SESSION");
+            cookies.getCookieStore().getCookies().stream().filter(c -> c.getName().equals("SESSION")).toList()
+                    .forEach(c -> cookies.getCookieStore().remove(null, c));
+            assertThat(postJson(http, "/api/auth/login", account)).isEqualTo(200);
+            String phone = cookie("SESSION");
+            assertThat(phone).isNotEqualTo(computer);
+            for (String session : new String[] {computer, phone}) assertThat(me(noCookies, session)).isEqualTo(200);
+
+            String id = http.send(request("/api/auth/me").GET().build(), HttpResponse.BodyHandlers.ofString()).body().replaceAll(".*\"id\":(\\d+).*", "$1");
+            assertThat(postJson(http, "/api/auth/account/deletion", "{\"brokerId\":" + id + ",\"password\":\"segredo-123\"}")).isEqualTo(204);
+            assertThat(cookies.getCookieStore().getCookies()).noneMatch(c -> c.getName().equals("SESSION"));
+            for (String session : new String[] {computer, phone}) assertThat(me(noCookies, session)).isEqualTo(401);
+
+            assertThat(postJson(http, "/api/auth/register", account)).isEqualTo(201);
+            assertThat(me(noCookies, cookie("SESSION"))).isEqualTo(200);
+        }
+    }
+
+    private int postJson(HttpClient http, String path, String json) throws Exception {
+        return http.send(request(path).header("X-XSRF-TOKEN", csrf()).header("Content-Type", "application/json")
+                .POST(BodyPublishers.ofString(json)).build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
+    private int me(HttpClient http, String session) throws Exception {
+        return http.send(request("/api/auth/me").header("Cookie", "SESSION=" + session).GET().build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
     /**
      * Sends the whole file before reading the response, as browsers do. Java's HttpClient reads while sending and would hide the cut.
      * The size is over the 10 MB limit and under max-swallow-size (15 MB): above that the server hangs up without a readable message.
@@ -71,8 +106,10 @@ class RealServerTest {
         return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).timeout(Duration.ofSeconds(20));
     }
 
-    private String csrf() {
-        return cookies.getCookieStore().getCookies().stream().filter(c -> c.getName().equals("XSRF-TOKEN"))
+    private String csrf() { return cookie("XSRF-TOKEN"); }
+
+    private String cookie(String name) {
+        return cookies.getCookieStore().getCookies().stream().filter(c -> c.getName().equals(name))
                 .map(HttpCookie::getValue).findFirst().orElseThrow();
     }
 }
