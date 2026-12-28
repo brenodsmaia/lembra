@@ -31,6 +31,7 @@ import { DeleteDialog } from '../components/DeleteDialog';
 import { LoadError } from '../components/LoadError';
 import type { OpenedContact } from '../components/ContactSheet';
 import { CallButton } from '../components/CallButton';
+import { useLayer } from '../components/layer';
 import { useWideScreen } from '../components/wideScreen';
 import { overdueText, formatDate, formatPhone } from '../formats';
 
@@ -61,7 +62,7 @@ export function ContactListScreen({ kind, openContact }: { kind: Kind; openConta
   useEffect(() => { if (data && !data.items.length && data.total && page) setQuery((c) => ({ ...c, page: 0 })); }, [data, page]);
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
-  const [deleting, setDeleting] = useState<Contact[]>([]);
+  const deleting = useLayer<Contact[]>();
   useEffect(() => setSelectedIds([]), [search, filter, page]); // never deletes something that is out of sight
   const items = data?.items ?? [];
   const chosen = items.filter((c) => selectedIds.includes(c.id));
@@ -100,7 +101,7 @@ export function ContactListScreen({ kind, openContact }: { kind: Kind; openConta
             <Typography variant="body2" role="status" color={selecting ? undefined : 'textSecondary'} sx={{ fontWeight: selecting ? 600 : undefined }}>
               {selecting ? `${chosen.length} ${chosen.length === 1 ? 'marcado' : 'marcados'}` : `${total} ${total === 1 ? config.singular : config.plural}`}
             </Typography>
-            {selecting && <Button color="error" startIcon={<DeleteOutlineRounded />} disabled={!chosen.length} onClick={() => setDeleting(chosen)} sx={{ minHeight: 44 }}>Excluir</Button>}
+            {selecting && <Button color="error" startIcon={<DeleteOutlineRounded />} disabled={!chosen.length} onClick={() => deleting.show(chosen)} sx={{ minHeight: 44 }}>Excluir</Button>}
             <Button startIcon={selecting ? undefined : <ChecklistRounded />} onClick={() => (selecting ? stopSelecting() : setSelecting(true))} sx={{ ml: 'auto', minHeight: 44 }}>
               {selecting ? 'Cancelar' : 'Selecionar'}
             </Button>
@@ -118,13 +119,13 @@ export function ContactListScreen({ kind, openContact }: { kind: Kind; openConta
             <Button variant="outlined" onClick={() => openContact({ kind, id: null })} sx={{ minHeight: 44 }}>Cadastrar {config.newLabel.toLowerCase()}</Button>
           </EmptyState>
         )}
-        {!!items.length && <Items kind={kind} items={items} selecting={selecting} selectedIds={selectedIds} setSelected={setSelectedIds} openContact={(c) => openContact({ kind, id: c.id })} remove={(c) => setDeleting([c])} />}
+        {!!items.length && <Items kind={kind} items={items} selecting={selecting} selectedIds={selectedIds} setSelected={setSelectedIds} openContact={(c) => openContact({ kind, id: c.id })} remove={(c) => deleting.show([c])} />}
         {total > 20 && (
           <TablePagination component="div" count={total} page={page} rowsPerPage={20} rowsPerPageOptions={[20]}
             onPageChange={(_, p) => { setQuery({ search, filter, page: p }); window.scrollTo({ top: 0 }); }} />
         )}
       </Card>
-      {!!deleting.length && <DeleteDialog kind={kind} contacts={deleting} onClose={() => setDeleting([])} onDeleted={stopSelecting} />}
+      {deleting.data && <DeleteDialog kind={kind} contacts={deleting.data} onClose={deleting.hide} onDeleted={() => { deleting.hide(); stopSelecting(); }} />}
     </Stack>
   );
 }
