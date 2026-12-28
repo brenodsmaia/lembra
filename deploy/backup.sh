@@ -13,8 +13,8 @@ FILE="$FOLDER/lembra-$(date -u +%Y%m%d-%H%M%S).dump"
 
 mkdir -p "$FOLDER"
 trap 'rm -f "$FILE.part"' EXIT
-# Login sessions stay out: a stolen backup must not let anyone in
-docker compose exec -T db pg_dump -U postgres -Fc --exclude-table-data='spring_session*' lembra > "$FILE.part"
+# Login sessions and email links stay out: a stolen backup must not let anyone in
+docker compose exec -T db pg_dump -U postgres -Fc --exclude-table-data='spring_session*' --exclude-table-data=account_token lembra > "$FILE.part"
 docker compose exec -T db pg_restore -f /dev/null < "$FILE.part" # reads it all, to refuse a damaged file
 mv "$FILE.part" "$FILE"
 ls -1t "$FOLDER"/lembra-*.dump | tail -n +$((KEEP + 1)) | xargs -r rm -f

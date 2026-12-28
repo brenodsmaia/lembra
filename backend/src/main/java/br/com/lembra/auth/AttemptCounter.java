@@ -61,6 +61,13 @@ class AttemptCounter {
         }
     }
 
+    void clear(String key) {
+        int slot = slot(key);
+        synchronized (this) {
+            counts[slot] = 0;
+        }
+    }
+
     private int slot(String key) {
         try {
             MessageDigest hash = MessageDigest.getInstance("SHA-256");

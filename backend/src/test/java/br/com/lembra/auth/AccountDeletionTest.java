@@ -153,6 +153,7 @@ class AccountDeletionTest {
         send(put("/api/reminders"), session, "{'personMonths':5,'companyMonths':3}").andExpect(status().isOk());
         long id = brokerId(email);
         countPhoto(id);
+        sql.sql("insert into account_token (hash, broker_id, purpose, expires_at) values (?, ?, 'EMAIL', now())").params(email, id).update();
         return id;
     }
 

@@ -45,6 +45,12 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # empty = photo reading is off
       PHOTOS_PER_DAY: ${PHOTOS_PER_DAY:-40}
       PHOTOS_PER_DAY_TOTAL: ${PHOTOS_PER_DAY_TOTAL:-200}
+      SMTP_HOST: ${SMTP_HOST:-} # empty = password recovery and email confirmation are off
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      SITE_URL: https://${DOMAIN} # start of the links in the emails
       JAVA_TOOL_OPTIONS: -Xmx448m -XX:+ExitOnOutOfMemoryError # out of memory = restart, instead of staying up half broken
     mem_limit: 900m
     pids_limit: 500
