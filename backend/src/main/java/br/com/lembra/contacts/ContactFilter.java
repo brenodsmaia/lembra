@@ -1,5 +1,6 @@
-package br.com.lembra.common;
+package br.com.lembra.contacts;
 
+import br.com.lembra.common.CalendarRules;
 import java.time.LocalDate;
 import java.util.List;
 

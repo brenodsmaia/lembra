@@ -59,12 +59,13 @@ Tests: `cd backend && mvn test` (uses Docker to create a temporary PostgreSQL).
 It is a single backend, split into modules (one package each):
 
 - `auth`: accounts (including their deletion), login, security and the emails with links
+- `contacts`: what people and companies share (`Contact`, its status, list filters and base repository)
 - `people` and `companies`: one module, one class and one table for each
 - `reminders`: how many months between reminders
 - `schedule`: merges people and companies into the tasks of the day and month
 - `imports`: brings clients from a photo, a spreadsheet or quick typing, with a review before saving
 - `samples`: made-up contacts for an empty account
-- `common`: date rules (`CalendarRules`), validation and what people and companies share (`Contact`)
+- `common`: generic code only: errors, paging, text helpers, validation and date rules (`CalendarRules`)
 
 Migrations `V1` to `V5` are in Portuguese. Flyway does not allow changing a migration that was already applied, so they stay as they are, and `V6` renames everything to English.
 

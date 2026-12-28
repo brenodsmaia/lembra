@@ -1,11 +1,11 @@
 package br.com.lembra.companies;
 
 import br.com.lembra.auth.LoggedInBroker;
-import br.com.lembra.common.ContactDate;
-import br.com.lembra.common.ContactFilter;
 import br.com.lembra.common.PageResult;
-import br.com.lembra.common.Status;
 import br.com.lembra.common.Texts;
+import br.com.lembra.contacts.ContactDate;
+import br.com.lembra.contacts.ContactFilter;
+import br.com.lembra.contacts.Status;
 import br.com.lembra.reminders.ReminderService;
 import jakarta.validation.Valid;
 import java.time.LocalDate;

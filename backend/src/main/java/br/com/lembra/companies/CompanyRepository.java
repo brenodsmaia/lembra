@@ -1,7 +1,7 @@
 package br.com.lembra.companies;
 
-import br.com.lembra.common.ContactRepository;
-import br.com.lembra.common.Status;
+import br.com.lembra.contacts.ContactRepository;
+import br.com.lembra.contacts.Status;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.data.domain.Page;

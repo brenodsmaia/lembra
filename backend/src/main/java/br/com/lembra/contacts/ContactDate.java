@@ -1,4 +1,4 @@
-package br.com.lembra.common;
+package br.com.lembra.contacts;
 
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;

@@ -1,10 +1,10 @@
 package br.com.lembra.imports;
 
-import br.com.lembra.common.Contact;
 import br.com.lembra.common.RuleException;
 import br.com.lembra.common.Texts;
 import br.com.lembra.companies.Company;
 import br.com.lembra.companies.CompanyRepository;
+import br.com.lembra.contacts.Contact;
 import br.com.lembra.people.Person;
 import br.com.lembra.people.PersonRepository;
 import jakarta.validation.ConstraintViolation;
