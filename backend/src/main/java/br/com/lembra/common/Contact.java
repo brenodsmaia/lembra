@@ -29,6 +29,7 @@ public abstract class Contact {
     private Integer congratulatedYear;
     private String insurer;
     private String plan;
+    private String notes;
 
     protected Contact() {}
 
@@ -54,6 +55,8 @@ public abstract class Contact {
         this.insurer = Texts.blankToNull(insurer);
         this.plan = Texts.blankToNull(plan);
     }
+
+    protected void setNotes(String notes) { this.notes = Texts.blankToNull(notes); }
 
     public void logContact(LocalDate day) {
         requireNotFuture("lastContact", day);
@@ -83,4 +86,5 @@ public abstract class Contact {
     public Integer getCongratulatedYear() { return congratulatedYear; }
     public String getInsurer() { return insurer; }
     public String getPlan() { return plan; }
+    public String getNotes() { return notes; }
 }

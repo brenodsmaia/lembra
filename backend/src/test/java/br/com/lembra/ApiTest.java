@@ -218,6 +218,20 @@ class ApiTest {
     }
 
     @Test
+    void notesAreOptionalAndKeepLineBreaks() throws Exception {
+        Cookie me = signUp("observacao@teste.local");
+        String[][] contacts = {{"/api/people", person("Com Observação")}, {"/api/companies", company("11222333000181")}};
+        for (String[] c : contacts) {
+            String url = c[0] + "/" + id(send(post(c[0]), me, c[1].replace("}", ",'notes':' Prefere manhã\\nLigar no RH '}")).andExpect(status().isCreated()));
+            mvc.perform(get(url).cookie(me)).andExpect(jsonPath("$.notes").value("Prefere manhã\nLigar no RH"));
+            send(put(url), me, c[1].replace("}", ",'notes':'" + "ã".repeat(1000) + "'}")).andExpect(status().isOk());
+            send(put(url), me, c[1].replace("}", ",'notes':'" + "x".repeat(1001) + "'}")).andExpect(jsonPath("$.fields.notes").value("Use até 1000 caracteres."));
+            mvc.perform(get(url).cookie(me)).andExpect(jsonPath("$.notes").value("ã".repeat(1000)));
+            send(put(url), me, c[1].replace("}", ",'notes':'  '}")).andExpect(jsonPath("$.notes").isEmpty());
+        }
+    }
+
+    @Test
     void birthdayWithYearShowsAgeAndIsCongratulatedOnce() throws Exception {
         Cookie me = signUp("idade@teste.local");
         String dayMonth = "%02d/%02d".formatted(today.getDayOfMonth(), today.getMonthValue());

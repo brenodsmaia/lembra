@@ -25,6 +25,7 @@ public class Person extends Contact {
         phone2 = Texts.phone(d.phone2());
         track(d.status(), d.planDate(), d.lastContact(), d.birthDate());
         setPlan(d.insurer(), d.plan());
+        setNotes(d.notes());
     }
 
     public String getName() { return name; }

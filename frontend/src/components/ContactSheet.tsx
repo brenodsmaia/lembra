@@ -294,6 +294,7 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
             key={c.id} options={c.options} label={c.label} required={c.required} autoFocus={i === 0 && !contact} placeholder={c.hint}
             value={v[c.id] ?? ''} error={!!errors[c.id]} helperText={errors[c.id] ?? c.help} type={c.phone ? 'tel' : 'text'}
             onChange={(t) => update({ [c.id]: c.format ? c.format(t) : t })}
+            {...(c.multiline && { multiline: true, minRows: 3, maxRows: 10 })}
             {...(c.digitsOnly && { slotProps: { htmlInput: { inputMode: 'numeric' } } })}
           />
         ))}

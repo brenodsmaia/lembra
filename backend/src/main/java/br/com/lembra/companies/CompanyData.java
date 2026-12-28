@@ -22,4 +22,5 @@ public record CompanyData(
         LocalDate planDate,
         LocalDate lastContact,
         @Size(max = 80, message = "Use até 80 caracteres.") String insurer,
-        @Size(max = 120, message = "Use até 120 caracteres.") String plan) {}
+        @Size(max = 120, message = "Use até 120 caracteres.") String plan,
+        @Size(max = 1000, message = "Use até 1000 caracteres.") String notes) {}
