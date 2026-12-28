@@ -1,3 +1,3 @@
-package br.com.lembra.common;
+package br.com.lembra.contacts;
 
 public enum Status { CLIENT, LEAD }

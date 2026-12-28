@@ -2,9 +2,9 @@ package br.com.lembra.imports;
 
 import br.com.lembra.common.CalendarRules;
 import br.com.lembra.common.RuleException;
-import br.com.lembra.common.Status;
 import br.com.lembra.common.Texts;
 import br.com.lembra.companies.CompanyData;
+import br.com.lembra.contacts.Status;
 import br.com.lembra.people.PersonData;
 import java.text.Normalizer;
 import java.time.DateTimeException;

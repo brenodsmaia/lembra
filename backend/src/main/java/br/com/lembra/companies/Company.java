@@ -1,7 +1,7 @@
 package br.com.lembra.companies;
 
-import br.com.lembra.common.Contact;
 import br.com.lembra.common.Texts;
+import br.com.lembra.contacts.Contact;
 import jakarta.persistence.Entity;
 import org.hibernate.annotations.DynamicUpdate;
 

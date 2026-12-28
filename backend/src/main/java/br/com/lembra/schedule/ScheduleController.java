@@ -2,10 +2,10 @@ package br.com.lembra.schedule;
 
 import br.com.lembra.auth.LoggedInBroker;
 import br.com.lembra.common.CalendarRules;
-import br.com.lembra.common.Contact;
 import br.com.lembra.common.RuleException;
 import br.com.lembra.companies.Company;
 import br.com.lembra.companies.CompanyRepository;
+import br.com.lembra.contacts.Contact;
 import br.com.lembra.people.Person;
 import br.com.lembra.people.PersonRepository;
 import br.com.lembra.reminders.ReminderIntervals;

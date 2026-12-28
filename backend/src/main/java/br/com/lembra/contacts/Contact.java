@@ -1,5 +1,8 @@
-package br.com.lembra.common;
+package br.com.lembra.contacts;
 
+import br.com.lembra.common.CalendarRules;
+import br.com.lembra.common.RuleException;
+import br.com.lembra.common.Texts;
 import jakarta.persistence.Column;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;

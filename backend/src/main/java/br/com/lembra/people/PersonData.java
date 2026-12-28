@@ -2,7 +2,7 @@ package br.com.lembra.people;
 
 import br.com.lembra.common.BirthDate;
 import br.com.lembra.common.PhoneNumber;
-import br.com.lembra.common.Status;
+import br.com.lembra.contacts.Status;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;

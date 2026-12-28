@@ -1,6 +1,6 @@
 package br.com.lembra.schedule;
 
-import br.com.lembra.common.Status;
+import br.com.lembra.contacts.Status;
 import java.time.LocalDate;
 import java.util.List;
 

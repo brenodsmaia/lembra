@@ -1,5 +1,6 @@
-package br.com.lembra.common;
+package br.com.lembra.contacts;
 
+import br.com.lembra.common.NotFoundException;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
