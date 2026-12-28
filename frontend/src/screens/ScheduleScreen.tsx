@@ -32,6 +32,7 @@ import { LoadError } from '../components/LoadError';
 import type { OpenedContact } from '../components/ContactSheet';
 import { RemindersDialog } from '../components/RemindersDialog';
 import { CallButton } from '../components/CallButton';
+import { useLayer } from '../components/layer';
 import { useWideScreen } from '../components/wideScreen';
 import { overdueText, formatDate } from '../formats';
 
@@ -50,7 +51,7 @@ export function ScheduleScreen({ openContact, email, reminderClosed, closeRemind
   const [tab, setTab] = useState<'today' | 'month'>('today'); // phones only
   const [otherDay, setOtherDay] = useState<string | null>(null); // null = today
   const [otherMonth, setOtherMonth] = useState<dayjs.Dayjs | null>(null); // null = current month
-  const [remindersOpen, setRemindersOpen] = useState(false);
+  const reminders = useLayer<true>();
   const day = otherDay ?? today;
   useEffect(() => { // screen left open from one day to the next
     const refreshToday = () => setToday(dayjs().format(ISO));
@@ -71,7 +72,7 @@ export function ScheduleScreen({ openContact, email, reminderClosed, closeRemind
         <Stack spacing={2}>
           <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
             <Typography ref={heading} variant="h5" component="h1" tabIndex={-1} sx={{ outline: 'none' }}>Agenda</Typography>
-            <Button variant="outlined" startIcon={<TuneRounded />} onClick={() => setRemindersOpen(true)} sx={{ minHeight: 44, px: 2.5 }}>Lembretes</Button>
+            <Button variant="outlined" startIcon={<TuneRounded />} onClick={() => reminders.show(true)} sx={{ minHeight: 44, px: 2.5 }}>Lembretes</Button>
           </Stack>
           {reminder}
           <Box sx={{ display: 'grid', gap: 3, alignItems: 'start', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
@@ -87,7 +88,7 @@ export function ScheduleScreen({ openContact, email, reminderClosed, closeRemind
               <Tab value="today" label="Hoje" id="tab-today" aria-controls="schedule-panel" />
               <Tab value="month" label="Mês" id="tab-month" aria-controls="schedule-panel" />
             </Tabs>
-            <IconButton aria-label="Lembretes" onClick={() => setRemindersOpen(true)} sx={{ width: 48, height: 48 }}><TuneRounded /></IconButton>
+            <IconButton aria-label="Lembretes" onClick={() => reminders.show(true)} sx={{ width: 48, height: 48 }}><TuneRounded /></IconButton>
           </Stack>
           {reminder && <Box sx={{ mb: 2 }}>{reminder}</Box>}
           <Stack spacing={2} role="tabpanel" id="schedule-panel" aria-labelledby={`tab-${tab}`}>
@@ -96,7 +97,7 @@ export function ScheduleScreen({ openContact, email, reminderClosed, closeRemind
           </Stack>
         </>
       )}
-      {remindersOpen && <RemindersDialog onClose={() => setRemindersOpen(false)} />}
+      {reminders.data && <RemindersDialog onClose={reminders.hide} />}
     </>
   );
 }

@@ -9,9 +9,9 @@ import { cnpjOf, nameOf } from '../contacts';
 import { useActions } from './actions';
 import { useToast } from './Toasts';
 
-type Props = { kind: Kind; contacts: Contact[]; onClose: () => void; onDeleted?: () => void };
+type Props = { kind: Kind; contacts: Contact[]; onClose: () => void; onDeleted: () => void };
 
-/** A single confirmation for one or more contacts. */
+/** A single confirmation for one or more contacts. If all were deleted it calls only onDeleted, which also closes it. */
 export function DeleteDialog({ kind, contacts, onClose, onDeleted }: Props) {
   const { reload } = useActions();
   const showToast = useToast();
@@ -26,8 +26,8 @@ export function DeleteDialog({ kind, contacts, onClose, onDeleted }: Props) {
     const done = contacts.length - failures;
     showToast(failures ? `${done} de ${contacts.length} excluídos. Tente de novo com os que ficaram na lista.`
       : done === 1 ? `${names[0]}: cadastro excluído.` : `${done} cadastros excluídos.`);
-    onClose();
-    if (!failures) onDeleted?.();
+    if (failures) onClose();
+    else onDeleted();
     void reload();
   }
 
@@ -39,8 +39,8 @@ export function DeleteDialog({ kind, contacts, onClose, onDeleted }: Props) {
         Os dados e os lembretes serão apagados. Isso não pode ser desfeito.
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 3 }}>
-        <Button disabled={sending} onClick={onClose}>Cancelar</Button>
-        <Button color="error" variant="contained" loading={sending} onClick={remove}>Excluir</Button>
+        <Button disabled={sending} onClick={onClose} sx={{ minHeight: 44 }}>Cancelar</Button>
+        <Button color="error" variant="contained" loading={sending} onClick={remove} sx={{ minHeight: 44 }}>Excluir</Button>
       </DialogActions>
     </Dialog>
   );
