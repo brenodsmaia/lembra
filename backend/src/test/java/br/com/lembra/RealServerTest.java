@@ -163,6 +163,8 @@ class RealServerTest {
                     requests.add(noCookies.sendAsync(request("/api/people").header("Cookie", "SESSION=" + session).GET().build(),
                             HttpResponse.BodyHandlers.discarding()));
                 for (var answer : requests) assertThat(answer.get().statusCode()).isEqualTo(401);
+                assertThat(sql.sql("select count(*) from spring_session where session_id = :id")
+                        .param("id", storedId(session)).query(Integer.class).single()).isZero();
             }
         }
     }
@@ -210,7 +212,12 @@ class RealServerTest {
     private void expire(String session) {
         assertThat(sql.sql("update spring_session set creation_time = :time where session_id = :id")
                 .param("time", Instant.now().minus(Duration.ofDays(7)).toEpochMilli())
-                .param("id", new String(Base64.getDecoder().decode(session), StandardCharsets.UTF_8)).update()).isEqualTo(1);
+                .param("id", storedId(session)).update()).isEqualTo(1);
+    }
+
+    /** The cookie carries the id of the session in Base64. */
+    private static String storedId(String session) {
+        return new String(Base64.getDecoder().decode(session), StandardCharsets.UTF_8);
     }
 
     private static void assertEmpty404(String response) {
