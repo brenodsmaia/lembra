@@ -1,0 +1,4 @@
+# Added to the application settings in every test.
+# Spring keeps the applications of earlier test classes running after their databases are gone. Their cleanup of expired
+# sessions, at the start of each minute, then logs stack traces into the output that later tests inspect.
+spring.session.jdbc.cleanup-cron: "-"
