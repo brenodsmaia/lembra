@@ -10,7 +10,6 @@ import DialogTitle from '@mui/material/DialogTitle';
 import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import { useInfiniteQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { api, ApiError, type Conversation, type Kind } from '../api';
 import { formatDate } from '../formats';
@@ -18,15 +17,11 @@ import { useActions } from './actions';
 import { useLayer } from './layer';
 import { LoadError } from './LoadError';
 import { useToast } from './Toasts';
+import { useConversations } from './useConversations';
 
 /** "Conversas" in the contact sheet: the notes, newest first. */
 export function Conversations({ kind, id, onNote }: { kind: Kind; id: number; onNote: () => void }) {
-  const { data, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery({
-    queryKey: ['conversations', kind, id],
-    queryFn: ({ pageParam }) => api.conversations(kind, id, pageParam),
-    initialPageParam: 0,
-    getNextPageParam: (last, pages) => (last.items.length && pages.reduce((n, p) => n + p.items.length, 0) < last.total ? pages.length : undefined),
-  });
+  const { data, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useConversations(kind, id);
   const deleting = useLayer<Conversation>();
   const heading = useRef<HTMLHeadingElement>(null);
   const items = data?.pages.flatMap((p) => p.items) ?? [];

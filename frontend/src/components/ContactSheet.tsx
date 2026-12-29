@@ -30,6 +30,8 @@ import { ConflictAlert } from './ConflictAlert';
 import { useLayer } from './layer';
 import { LoadError } from './LoadError';
 import { useFocusError } from './focusError';
+import { LastNote } from './LastNote';
+import { useConversations } from './useConversations';
 
 export type OpenedContact = { kind: Kind; id: number | null };
 type CloseRef = { current: () => void };
@@ -72,10 +74,24 @@ type CloseProps = {
   loggedOut: boolean; // the login is on top: it goes first
 };
 
+/** How long the form waits for the notes once the contact is here. */
+const NOTES_WAIT = 1000;
+
 function ContactLoader({ kind, id, ...closeProps }: OpenedContact & CloseProps) {
   const { onClose, requestClose } = closeProps;
   const { data, error, refetch } = useQuery({ queryKey: ['contact', kind, id], queryFn: () => api.get(kind, id!), enabled: id !== null, gcTime: 0 });
-  const ready = id === null || !!data;
+  const notes = useConversations(kind, id); // asked for along with the contact, so both usually show at once
+  const [waited, setWaited] = useState(false);
+  const arrived = !!data;
+  useEffect(() => {
+    if (!arrived) return;
+    const timer = setTimeout(() => setWaited(true), NOTES_WAIT);
+    return () => clearTimeout(timer);
+  }, [arrived]);
+  const [opened, setOpened] = useState(id === null);
+  const ready = opened || (arrived && (!!notes.data || notes.isError || waited));
+  // Never back: trying the notes again makes them "pending", and that must not take down a form being typed in.
+  if (ready && !opened) setOpened(true);
   useEffect(() => { if (!ready) requestClose.current = onClose; }); // once ready, the form decides
   if (ready) return <ContactForm kind={kind} contact={data ?? null} {...closeProps} />;
   return (
@@ -485,6 +501,7 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
       </Box>
       <Divider />
       <Stack spacing={2.5} sx={{ p: 3, flex: 1, overflowY: 'auto' }}>
+        {contact && <LastNote kind={kind} id={contact.id} />}
         {config.fields.map((c, i) => (
           <TextInput
             key={c.id} options={c.options} label={c.label} required={c.required} autoFocus={i === 0 && !contact} placeholder={c.hint}

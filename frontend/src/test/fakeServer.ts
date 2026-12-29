@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import type { Broker, Contact, Kind } from '../api';
+import type { Broker, Contact, Conversation, Kind } from '../api';
 
 // Stands in for the backend behind "fetch", so api.ts runs for real. Everything here is made up.
 
@@ -58,6 +58,19 @@ export function fakeServer() {
   let session: number | null = ANA.id;
   let conversationId = 100;
   let lastId = 500;
+  const notes: Record<number, Conversation[]> = {}; // by contact id, which is never repeated here
+  const notesOf = (contactId: number) => (notes[contactId] ??= []);
+  const addNote = (contactId: number, talkedOn: string, text: string) => {
+    const note = { id: ++conversationId, talkedOn, text };
+    notesOf(contactId).push(note);
+    return note;
+  };
+  /** False if the contact has no such note. */
+  const removeNote = (contactId: number, noteId: number) => {
+    const index = notesOf(contactId).findIndex((n) => n.id === noteId);
+    if (index >= 0) notesOf(contactId).splice(index, 1);
+    return index >= 0;
+  };
 
   function answer({ method, path, session, broker: header, body }: Seen, query: URLSearchParams): Answer {
     const broker = accounts.find((a) => a.id === session);
@@ -117,16 +130,23 @@ export function fakeServer() {
       list.splice(list.indexOf(found), 1);
       return { status: 204 };
     }
-    if (sub === '/conversations' && method === 'GET') return { status: 200, body: { items: [], total: 0 } };
-    if (sub === '/conversations') {
+    if (sub === '/conversations' && method === 'GET') {
+      // Newest first, and on the same day the last one created, all in one page.
+      const items = [...notesOf(found.id)].sort((a, b) => b.talkedOn.localeCompare(a.talkedOn) || b.id - a.id);
+      return { status: 200, body: { items, total: items.length } };
+    }
+    if (sub === '/conversations' && method === 'POST') {
       const previous = { lastContact: found.lastContact, returnDate: found.returnDate };
       followUp(Object.assign(found, { lastContact: day(), returnDate: body.returnDate ?? null }));
-      const conversation = body.text ? { id: ++conversationId, talkedOn: day(), text: body.text } : null;
+      const conversation = body.text ? addNote(found.id, day(), body.text) : null;
       return { status: 200, body: { contact: found, conversation, previous } };
     }
     if (sub === '/conversations/undo') {
+      if (body.conversationId !== null && !removeNote(found.id, body.conversationId)) return { status: 404 };
       return { status: 200, body: followUp(Object.assign(found, { lastContact: body.lastContact, returnDate: body.returnDate })) };
     }
+    const note = /^\/conversations\/(\d+)$/.exec(sub);
+    if (note && method === 'DELETE') return { status: removeNote(found.id, Number(note[1])) ? 204 : 404 };
     if (sub === '/return' && method === 'PUT') return changeReturn(found, body, false);
     if (sub === '/return/undo' && method === 'POST') return changeReturn(found, body, true);
     return { status: 404 };
@@ -160,6 +180,9 @@ export function fakeServer() {
     fetch,
     requests,
     data,
+    /** A note that is already there, or written in another tab or device. */
+    addNote,
+    removeNote,
     /** A change made in another tab or device. */
     moveReturn: (id: number, returnDate: string | null) => {
       const found = Object.values(data).flatMap((d) => [...d.people, ...d.companies]).find((c) => c.id === id)!;
