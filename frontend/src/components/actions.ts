@@ -50,7 +50,11 @@ export function useActions() {
   const alive = useContext(AliveContext);
   const openNote = useContext(NoteContext);
   const openReturn = useContext(ReturnContext);
-  const reload = () => queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
+  const reload = async () => {
+    // A first read of the notes still on its way would be taken as the new one, without what was just changed.
+    await queryClient.cancelQueries({ queryKey: ['conversations'] });
+    await queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
+  };
   // Only for a sheet on screen: a cache entry created here would outlive its gcTime 0 and open the next sheet with old data.
   const keep = (kind: Kind, contact: Contact) => {
     if (alive()) queryClient.setQueryData<Contact>(['contact', kind, contact.id], (old) => old && contact);
