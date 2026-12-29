@@ -46,7 +46,7 @@ Only a confirmed email can recover the password, so a mistyped address never giv
     cd backend  && mvn spring-boot:run         # API at http://localhost:8080
     cd frontend && npm install && npm run dev  # screens at http://localhost:5173
 
-Tests: `cd backend && mvn test` (uses Docker to create a temporary PostgreSQL).
+Tests: `cd backend && mvn test` (uses Docker to create a temporary PostgreSQL) and `cd frontend && npm test` (screen tests with a fake server, no backend needed).
 
 ## Where things are
 

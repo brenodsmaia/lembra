@@ -15,11 +15,11 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { api, ApiError, type Contact, type Status, type Kind } from '../api';
 import { CONTACT_KINDS, nameOf, planOf, STATUS_LABELS, type Values } from '../contacts';
 import { overdueText, formatDate, formatPhone } from '../formats';
-import { useActions, watchSheet, type OpenSheet } from './actions';
+import { AliveContext, useActions, watchSheet, type OpenSheet } from './actions';
 import { Conversations } from './Conversations';
 import { useToast } from './Toasts';
 import { DateField } from './DateField';
@@ -161,6 +161,7 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
   const { reload, talkedToday, openNote } = useActions();
   const [talking, setTalking] = useState(false); // a second tap would lose what "Desfazer" goes back to
   const showToast = useToast();
+  const alive = useContext(AliveContext);
   const [initial, setInitial] = useState(() => toValues(kind, contact)); // where "Desfazer mudanças" goes back to
   const [v, setV] = useState(initial);
   const latest = useRef(initial); // always the newest value, even before the screen redraws
@@ -233,6 +234,8 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
    */
   function save(force = false): Promise<boolean> {
     const attempt = queue.current.then(async () => {
+      // The tab is of another account now: sending would use its session, so the edit is dropped without a word.
+      if (contact && !alive()) return false;
       // Nothing goes to the server until the user chooses which values stay.
       if (pending.current) {
         setSaveState('error');

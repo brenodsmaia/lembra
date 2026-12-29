@@ -15,10 +15,10 @@ import Stack from '@mui/material/Stack';
 import TablePagination from '@mui/material/TablePagination';
 import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useContext, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { api, ApiError, type RowReview, type ImportRow } from '../api';
 import { planOf } from '../contacts';
-import { useActions } from '../components/actions';
+import { AliveContext, useActions } from '../components/actions';
 import { useToast } from '../components/Toasts';
 import { ImportRowFields, emptyRow } from '../components/ImportRowFields';
 import { useFocusError } from '../components/focusError';
@@ -60,6 +60,7 @@ async function shrink(file: File): Promise<Blob> {
 export function ImportScreen({ items, setItems, visible }: Props) {
   const showToast = useToast();
   const { reload } = useActions();
+  const alive = useContext(AliveContext);
   const { data: options } = useQuery({ queryKey: ['importOptions'], queryFn: api.importOptions });
   const [reading, setReading] = useState('');
   const [error, setError] = useState('');
@@ -113,9 +114,12 @@ export function ImportScreen({ items, setItems, visible }: Props) {
     setError('');
     const failures: string[] = [];
     for (const [n, photo] of photos.entries()) {
+      if (!alive()) break; // another account took the tab: these photos must not go with its session
       setReading(`Lendo foto ${n + 1} de ${photos.length}. Pode levar até um minuto.`);
       try {
-        const readRows = await api.readPhoto(await shrink(photo));
+        const image = await shrink(photo);
+        if (!alive()) break;
+        const readRows = await api.readPhoto(image);
         if (!readRows.length) failures.push(`${photo.name}: nenhum cliente encontrado.`);
         setItems((current) => [...current, ...readRows.map((l) => createItem(l.row, l.uncertainty))]);
       } catch (e) {

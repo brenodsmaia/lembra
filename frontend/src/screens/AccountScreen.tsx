@@ -13,7 +13,6 @@ import { useEmailStatus } from '../components/emailStatus';
 import { focusTitle } from '../components/focusTitle';
 import { useFocusError } from '../components/focusError';
 import { PrivacyLink } from '../components/PrivacyLink';
-import { useToast } from '../components/Toasts';
 
 type DeletionProps = { me: Broker; unsavedImport: boolean; onDeleted: () => void; onUnsure: (unsure: boolean) => void };
 
@@ -116,7 +115,6 @@ function DeletionStep({ me, unsavedImport, onDeleted, onUnsure }: DeletionProps)
   const { state } = useLocation();
   const navigate = useNavigate();
   const emailStatus = useEmailStatus();
-  const showToast = useToast();
   const form = useRef<HTMLFormElement>(null);
   const focusError = useFocusError(form);
   const [password, setPassword] = useState('');
@@ -138,7 +136,6 @@ function DeletionStep({ me, unsavedImport, onDeleted, onUnsure }: DeletionProps)
     try {
       await api.deleteAccount(me.id, password);
       onDeleted();
-      showToast('Sua conta e seus cadastros foram excluídos.');
     } catch (error) {
       const { status, message, fields } = error instanceof ApiError ? error : new ApiError(500, 'Algo deu errado. Tente de novo.');
       if (status === 0 || status >= 500) onUnsure(true);

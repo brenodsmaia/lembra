@@ -18,13 +18,10 @@ import { useToast } from './Toasts';
 const MAX = 500;
 const ISO = 'YYYY-MM-DD';
 
-type Props = {
-  request: NoteRequest; onClose: () => void;
-  alive: () => boolean; // false once this account's screens are gone: nothing about its clients is shown anymore
-};
+type Props = { request: NoteRequest; onClose: () => void };
 
 /** "Anotar conversa": what was agreed and the day to talk again. Saving also records that they talked today. */
-export function ConversationDialog({ request, onClose, alive }: Props) {
+export function ConversationDialog({ request, onClose }: Props) {
   const { saveNote, offerNote, shorten } = useActions();
   const showToast = useToast();
   const [initialDate] = useState(() => (request.returnDate && request.returnDate >= dayjs().format(ISO) ? request.returnDate : null));
@@ -51,7 +48,7 @@ export function ConversationDialog({ request, onClose, alive }: Props) {
   const cancelled = useRef(() => {});
   cancelled.current = () => {
     const { previous, offer } = request;
-    if (!saved.current && !inFlight.current && alive() && previous && offer) offerNote({ ...request, previous, offer });
+    if (!saved.current && !inFlight.current && previous && offer) offerNote({ ...request, previous, offer });
   };
   useEffect(() => {
     mounted.current = true;
@@ -85,7 +82,7 @@ export function ConversationDialog({ request, onClose, alive }: Props) {
         setErrors(fields);
         if (Object.keys(fields).length) focusError();
         else setFormError(message);
-      } else if (alive()) { // left with the Back button while saving
+      } else { // left with the Back button while saving
         const unsure = !(e instanceof ApiError) || e.status === 0 || e.status >= 500; // the server may have stored it
         const warning = unsure ? `Não deu para confirmar se a anotação sobre ${shorten(request.name)} foi salva. Confira na ficha.`
           : `A anotação sobre ${shorten(request.name)} não foi salva. ${Object.values(fields)[0] ?? message}`;
