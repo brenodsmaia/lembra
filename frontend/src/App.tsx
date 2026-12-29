@@ -19,7 +19,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api, type Broker, type Kind } from './api';
-import { useToast } from './components/Toasts';
+import { OwnToasts, useToast } from './components/Toasts';
 import { LoggedIn } from './components/LoggedIn';
 import { Logo } from './components/Logo';
 import { goBack, useLayer } from './components/layer';
@@ -85,11 +85,17 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
   const latestNote = useRef(note); // "Anotar" in a message may be tapped after changing screens: an old show() would not work
   latestNote.current = note;
   const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const isCurrent = useCallback(() => queryClient.getQueryData<Broker | null>(['me'])?.id === me.id, [queryClient, me.id]);
+  const left = useRef(false); // these screens were closed for another account, or for none: that is final, even if this one returns
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; if (!isCurrent()) left.current = true; };
+  }, [isCurrent]);
   const openNote = useCallback((request: NoteRequest) => {
     if (mounted.current && !latestNote.current.data) latestNote.current.show(request); // never replaces what is being typed
   }, []);
-  const alive = useCallback(() => mounted.current, []);
+  // Read from the cache, so it changes the moment another account logs in, before the screen redraws. An expired session keeps it.
+  const alive = useCallback(() => !left.current && isCurrent(), [isCurrent]);
   const [items, setItems] = useState<Item[]>([]); // kept here so the list survives switching screens
   const [reminderClosed, setReminderClosed] = useState(false); // until the page is loaded again
   const logout = async () => {
@@ -137,7 +143,7 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
   }, [deletionUnsure, onDeletionStep]);
 
   return (
-    <AliveContext value={alive}><NoteContext value={openNote}>
+    <AliveContext value={alive}><NoteContext value={openNote}><OwnToasts owner={me.id} alive={alive}>
       <AppBar position="sticky" elevation={0}>
         <Toolbar sx={{ gap: 1 }}>
           <Box sx={{ mr: 3, display: 'flex' }}><Logo height={36} /></Box>
@@ -163,7 +169,11 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
           <Route path="/empresas" element={<ContactListScreen key="companies" kind="companies" openContact={openContact} />} />
           <Route path="/importar" element={null} />
           <Route path="/conta" element={<AccountScreen me={me} unsavedImport={items.length > 0}
-            onDeleted={() => forgetAccount('')} onUnsure={setDeletionUnsure} />} />
+            onDeleted={() => {
+              if (!isCurrent()) return; // the answer arrived after another account took the tab
+              forgetAccount('');
+              showToast('Sua conta e seus cadastros foram excluídos.'); // said here, where it belongs to no account
+            }} onUnsure={setDeletionUnsure} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         {/* Always mounted: switching screens does not interrupt photo reading or erase what was typed. */}
@@ -176,7 +186,7 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
         </BottomNavigation>
       </Paper>
       <ContactSheet opened={sheet} onClose={close} onReopen={openContact} loggedOut={!!me.expired} />
-      {note.data && <ConversationDialog request={note.data} onClose={note.hide} alive={alive} />}
-    </NoteContext></AliveContext>
+      {note.data && <ConversationDialog request={note.data} onClose={note.hide} />}
+    </OwnToasts></NoteContext></AliveContext>
   );
 }

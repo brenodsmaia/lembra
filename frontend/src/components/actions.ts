@@ -17,7 +17,7 @@ export type NoteRequest = {
 };
 /** Opens the dialog. It lives in the app shell, because the item that asked for it may leave the screen. */
 export const NoteContext = createContext<(request: NoteRequest) => void>(() => {});
-/** False once this account's screens are gone (logged out, or another account in the tab). */
+/** False once the tab is no longer of this account (logged out, or another one logged in). An expired session keeps it true. */
 export const AliveContext = createContext<() => boolean>(() => true);
 
 /** An open contact sheet, which has to follow what is recorded or undone outside its form. */
@@ -37,10 +37,8 @@ export function watchSheet(kind: Kind, id: number, sheet: OpenSheet) {
 /** Actions used by more than one screen. The schedule and the lists reload after each one. */
 export function useActions() {
   const queryClient = useQueryClient();
-  const toast = useToast();
+  const showToast = useToast(); // already silent once the account left (see OwnToasts)
   const alive = useContext(AliveContext);
-  // An answer may arrive after the account left: nothing about its clients is shown to whoever is at the screen then.
-  const showToast: typeof toast = (...message) => { if (alive()) toast(...message); };
   const openNote = useContext(NoteContext);
   const reload = () => queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
   // Only for a sheet on screen: a cache entry created here would outlive its gcTime 0 and open the next sheet with old data.
@@ -65,6 +63,8 @@ export function useActions() {
   async function record(kind: Kind, id: number, data: { text?: string | null; returnDate?: string | null }) {
     const sheet = sheets.get(`${kind}-${id}`);
     const stored = await sheet?.hold();
+    // The save above may have taken long. Both callers catch this, and their message is not shown anymore.
+    if (!alive()) throw new Error('Não foi possível salvar.');
     try {
       const result = await api.logConversation(kind, id, data);
       keep(kind, result.contact);
@@ -80,9 +80,10 @@ export function useActions() {
   async function undo(kind: Kind, id: number, conversationId: number | null, previous: Previous) {
     try {
       const send = (note: number | null) => api.undoConversation(kind, id, { conversationId: note, ...previous });
+      if (!alive()) return;
       keep(kind, await send(conversationId).catch((e) => {
         // The note is already gone (erased in the sheet, or an undo whose answer got lost): the dates still go back.
-        if (conversationId !== null && e instanceof ApiError && e.status === 404) return send(null);
+        if (conversationId !== null && e instanceof ApiError && e.status === 404 && alive()) return send(null);
         throw e;
       }));
     } catch (e) {
