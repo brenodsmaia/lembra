@@ -17,6 +17,8 @@ export type NoteRequest = {
 };
 /** Opens the dialog. It lives in the app shell, because the item that asked for it may leave the screen. */
 export const NoteContext = createContext<(request: NoteRequest) => void>(() => {});
+/** False once this account's screens are gone (logged out, or another account in the tab). */
+export const AliveContext = createContext<() => boolean>(() => true);
 
 /** An open contact sheet, which has to follow what is recorded or undone outside its form. */
 export type OpenSheet = {
@@ -35,10 +37,16 @@ export function watchSheet(kind: Kind, id: number, sheet: OpenSheet) {
 /** Actions used by more than one screen. The schedule and the lists reload after each one. */
 export function useActions() {
   const queryClient = useQueryClient();
-  const showToast = useToast();
+  const toast = useToast();
+  const alive = useContext(AliveContext);
+  // An answer may arrive after the account left: nothing about its clients is shown to whoever is at the screen then.
+  const showToast: typeof toast = (...message) => { if (alive()) toast(...message); };
   const openNote = useContext(NoteContext);
   const reload = () => queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
-  const keep = (kind: Kind, contact: Contact) => queryClient.setQueryData(['contact', kind, contact.id], contact);
+  // Only for a sheet on screen: a cache entry created here would outlive its gcTime 0 and open the next sheet with old data.
+  const keep = (kind: Kind, contact: Contact) => {
+    if (alive()) queryClient.setQueryData<Contact>(['contact', kind, contact.id], (old) => old && contact);
+  };
 
   /** Returns false if the action failed (the user has already been told). */
   async function run(action: () => Promise<unknown>) {
@@ -64,6 +72,7 @@ export function useActions() {
       return result;
     } catch (e) {
       if (!(e instanceof ApiError) || e.status === 0 || e.status >= 500) sheet?.check();
+      void reload(); // it may have been stored (the return date too); not awaited: offline, it only ends with the connection
       throw e;
     }
   }
@@ -98,7 +107,6 @@ export function useActions() {
       result = await record(kind, id, {});
     } catch (e) {
       showToast(messageOf(e));
-      void reload();
       return false;
     }
     const offer = `${shorten(name)}: próximo contato em ${formatDate(result.contact.nextContact)}`;

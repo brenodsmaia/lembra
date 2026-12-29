@@ -396,6 +396,8 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
    * "Falei hoje", the note dialog and their "Desfazer" change the last contact outside this form.
    * The save with "force" brings it here the same way as a change made on another screen.
    */
+  const goingAway = useRef(false); // closed, or asking about it: what was typed may be about to be discarded
+  goingAway.current = done || asking || left;
   const follow = useRef<OpenSheet>(null);
   follow.current = {
     hold: async () => {
@@ -411,7 +413,9 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
       };
     },
     refresh: () => save(true),
-    check: () => void api.get(kind, contact!.id).then((c) => { if (c.lastContact !== stored.current.lastContact) void save(true); }).catch(() => {}),
+    check: () => void api.get(kind, contact!.id).then((c) => {
+      if (mounted.current && !closing.current && !goingAway.current && c.lastContact !== stored.current.lastContact) void save(true);
+    }).catch(() => {}),
   };
   useEffect(() => {
     if (!contact) return;

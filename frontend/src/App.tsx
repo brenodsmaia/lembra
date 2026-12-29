@@ -23,7 +23,7 @@ import { useToast } from './components/Toasts';
 import { LoggedIn } from './components/LoggedIn';
 import { Logo } from './components/Logo';
 import { goBack, useLayer } from './components/layer';
-import { NoteContext, type NoteRequest } from './components/actions';
+import { AliveContext, NoteContext, type NoteRequest } from './components/actions';
 import { ConversationDialog } from './components/ConversationDialog';
 import { ContactSheet, type OpenedContact } from './components/ContactSheet';
 import { AccountScreen } from './screens/AccountScreen';
@@ -137,7 +137,7 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
   }, [deletionUnsure, onDeletionStep]);
 
   return (
-    <NoteContext value={openNote}>
+    <AliveContext value={alive}><NoteContext value={openNote}>
       <AppBar position="sticky" elevation={0}>
         <Toolbar sx={{ gap: 1 }}>
           <Box sx={{ mr: 3, display: 'flex' }}><Logo height={36} /></Box>
@@ -177,6 +177,6 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
       </Paper>
       <ContactSheet opened={sheet} onClose={close} onReopen={openContact} loggedOut={!!me.expired} />
       {note.data && <ConversationDialog request={note.data} onClose={note.hide} alive={alive} />}
-    </NoteContext>
+    </NoteContext></AliveContext>
   );
 }

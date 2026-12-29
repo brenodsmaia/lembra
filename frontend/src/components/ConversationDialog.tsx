@@ -86,7 +86,9 @@ export function ConversationDialog({ request, onClose, alive }: Props) {
         if (Object.keys(fields).length) focusError();
         else setFormError(message);
       } else if (alive()) { // left with the Back button while saving
-        const warning = `A anotação sobre ${shorten(request.name)} não foi salva. ${Object.values(fields)[0] ?? message}`;
+        const unsure = !(e instanceof ApiError) || e.status === 0 || e.status >= 500; // the server may have stored it
+        const warning = unsure ? `Não deu para confirmar se a anotação sobre ${shorten(request.name)} foi salva. Confira na ficha.`
+          : `A anotação sobre ${shorten(request.name)} não foi salva. ${Object.values(fields)[0] ?? message}`;
         const { previous, offer } = request;
         if (previous && offer) offerNote({ ...request, previous, offer }, warning);
         else showToast(warning);
