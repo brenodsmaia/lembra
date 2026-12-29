@@ -28,7 +28,7 @@ server:
   servlet.session.cookie:
     http-only: true
     same-site: lax
-    max-age: 7d
+    max-age: 7d # how long a login lasts, also checked by the server (SecurityConfig). The privacy policy states it
     secure: ${SECURE_COOKIE:false} # set to true in production, with HTTPS
   compression.enabled: true
   tomcat:

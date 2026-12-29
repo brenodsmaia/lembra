@@ -9,10 +9,10 @@ What is left to do, from highest to lowest priority in each block. When an item 
 - [ ] LGPD (Brazilian data protection law): fill in every `[PREENCHER: ...]` of the privacy policy (`frontend/src/policy.ts`) and have a lawyer review it
 - [ ] Ask the lawyer whether access records must be kept for 6 months (Marco Civil da Internet, art. 15). Lembra does not keep them today
 - [ ] Ask the lawyer whether being the client of a health insurer is sensitive data, and whether Lembra needs a contract with each broker
-- [ ] Once online, check that the server matches the policy: region, disk encryption and the S3 expiry rule. Delete leftover copies of the data (`lembra_before_*` databases, `/root/*.dump`, the backup from before the English version)
+- [ ] Once online, check that the server matches the policy: region, disk encryption and the S3 expiry rule. Delete leftover copies of the data, made for restores and for the change to English
 - [ ] Check the name Lembra at INPI (trademark office) and registro.br (domain registry)
 - [ ] Review what the browser itself suggests in the contact and import fields, for people who share a computer: check it in real browsers first, then set `autoComplete` starting from `TextInput.tsx` (low priority, small)
-- [ ] **Next story.** In its own change: review how long a login lasts against the privacy policy, with an automated test (low priority, small)
+- [ ] Test on real phones, Android and iPhone: typing, the Back button, the calendar and choosing a file. Depends on the owner
 - [ ] When someone logs out or changes accounts, update the other open tabs right away (low priority, small)
 - [ ] Before allowing sign-up without an invite code: review the usage limits per account (contacts and requests), with a clear message when one is reached
 
@@ -24,7 +24,7 @@ What is left to do, from highest to lowest priority in each block. When an item 
 - [ ] Asked by the broker: when someone returns to their own account in a tab, say if their last change was not saved, without naming the client. Only in the memory of the tab, never in the browser's storage, and only for that account (small)
 - [ ] The phone's Back button closes the whole sheet or dialog, not just the calendar, option list or suggestions open in it, and does not leave "Selecionar" (select) mode
 - [ ] With the contact sheet open, the keyboard cannot reach the buttons of the quick message ("Anotar", "Desfazer"), because the sheet keeps the focus. "Anotar conversa" in the sheet can be reached; "Desfazer" has no other way
-- [ ] Screen readers may not announce the name of the "Entrar de novo" (log in again) window: the name is not on the element with the dialog role (small)
+- [ ] In "Adiar" (postpone), after an answer that got lost, choosing a different day says "O retorno mudou em outra tela" (the return changed on another screen), although the broker made that change, and "Desfazer" then goes back to the day in between instead of the original one (rare, small)
 - [ ] Late at night, in time zones behind Brasília (Manaus, Acre), today's schedule may appear empty
 - [ ] Online, one attacker holding about 1500 slow connections still blocks the site while the attack lasts (it comes back by itself). A limit of connections per address needs a firewall or a service such as Cloudflare in front
 - [ ] Quick entry froze once in a phone-size test after discarding a list; the cause is unknown and it did not happen again
@@ -39,9 +39,11 @@ What is left to do, from highest to lowest priority in each block. When an item 
 
 Proposed by an agent playing the role of a broker. They are hypotheses, to be confirmed with real brokers. Details, acceptance criteria and sources in [docs/requirements.md](docs/requirements.md).
 
-- [ ] The broker's next request: show what was agreed at the top of the contact sheet (small)
-- [ ] In the "Entrar de novo" (log in again) window, say why it opened when another account logged in on this browser, without saying which one (small). Do it together with the two items about that window in "Known problems"
-- [ ] Later: edit a talk note; write a note while creating a contact; a "Com retorno" (with a return) filter in the lists (small)
+- [ ] **Next story.** What the broker misses most now: show what was agreed at the top of the contact sheet (small)
+- [ ] Then: correct a talk note without deleting it (small)
+- [ ] Then: postpone to later on the same day ("depois das 18h", after 6 pm). First find out whether a short text is enough or a time is needed
+- [ ] In the "Entrar de novo" (log in again) window, say why it opened when another account logged in on this browser, without saying which one (small). Do it together with "say if their last change was not saved", in "Known problems"
+- [ ] Later: write a note while creating a contact; a "Com retorno" (with a return) filter in the lists (small)
 - [ ] 2. Coverage period, monthly fee and renewal reminder (medium; insurer and plan already done)
 - [ ] 3. Sales stages and pending items (medium)
 - [ ] 4. People covered by the plan, age band changes and newborn deadline (medium)
@@ -64,6 +66,7 @@ Proposed by an agent playing the role of a broker. They are hypotheses, to be co
 
 ## Done
 
+- [x] A login lasts 7 days counted from logging in, as the privacy policy says, with automated tests. While the "Entrar de novo" (log in again) window is open, the quick messages of the account wait, and they return if the same account logs in. Screen readers get the name of that window, and a "not found" answer about a contact or a note has no body
 - [x] When nobody answers, "Adiar" (postpone) in the schedule, or "Mudar retorno" (change return) in the contact sheet, moves or cancels the return day without recording a talk, with "Desfazer" (undo). It also works for who is due only by the reminder interval. A late return now says "Retorno atrasado" (late return)
 - [x] The server checks, on every request, that the account shown in the tab is the one logged in; if not, the tab asks to log in again and keeps what was typed. Only an answer to the current login may ask for it
 - [x] Quick messages and pending saves belong to the account that started them: they end when another account takes the tab, and stay when the same one logs in again

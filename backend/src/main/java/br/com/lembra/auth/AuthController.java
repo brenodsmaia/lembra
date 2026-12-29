@@ -3,6 +3,7 @@ package br.com.lembra.auth;
 import br.com.lembra.common.RuleException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -105,7 +106,8 @@ class AuthController {
     }
 
     private LoggedInBroker startSession(Broker broker, HttpServletRequest req, HttpServletResponse res) {
-        if (req.getSession(false) != null) req.changeSessionId(); // prevents session fixation
+        // A new session for every login: it prevents session fixation and starts the login duration again (see SecurityConfig)
+        if (req.getSession(false) instanceof HttpSession previous) previous.invalidate();
         var loggedIn = new LoggedInBroker(broker.id, broker.name, broker.email);
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(loggedIn, null, List.of()));

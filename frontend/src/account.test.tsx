@@ -10,6 +10,7 @@ import type { Broker } from './api';
 // What belongs to one account never shows, nor is sent, once another one takes the same tab.
 
 const OFFER = /Cliente Alfa: próximo contato em/;
+const LATE_FAILURE = /A última mudança em Cliente Alfa não foi salva/;
 const ACCOUNT_DELETED = 'Sua conta e seus cadastros foram excluídos.';
 
 useFakeApp();
@@ -39,21 +40,27 @@ async function closeSheet() {
   await waitFor(() => expect(screen.queryByLabelText(/^Nome/)).toBeNull());
 }
 
+/** Neither the text of a message nor its buttons, not even hidden under something else. */
+function noOfferOnScreen() {
+  expect(screen.queryByText(OFFER)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Desfazer', hidden: true })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Anotar', hidden: true })).toBeNull();
+}
+
 const nothingOfAnaOnScreen = () => expect(document.body.textContent).not.toMatch(/Cliente Alfa|Padaria Inventada|11\.111\.111/);
 
 describe('another account takes the tab', () => {
   test('S1: an open message goes away with its buttons, and does not come back', async () => {
     open('/');
     await talkToday();
+    expect(heldTimers).toContain(10_000); // its time limit is not running: only the app can remove it
     await expireSession();
-    expect(screen.getByText(OFFER)).toBeTruthy(); // still Ana's tab
-    expect(heldTimers).toContain(10_000); // and its time limit is not running: only the switch can remove it
+    await settle();
+    noOfferOnScreen(); // still Ana's tab, but anyone may be in front of the login
 
     await logIn(BENTO);
     await screen.findByText('Cliente Beta');
-    expect(screen.queryByText(OFFER)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Desfazer', hidden: true })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Anotar', hidden: true })).toBeNull();
+    noOfferOnScreen();
 
     await expireSession();
     await logIn(ANA);
@@ -288,15 +295,52 @@ describe('leaving the account', () => {
 });
 
 describe('the same account', () => {
-  test('S4: the message stays and "Desfazer" works after logging in again', async () => {
+  test('S4: the message hides behind the login, comes back with its time and "Desfazer" works', async () => {
     open('/');
     await talkToday();
     await expireSession();
+    await settle();
+    noOfferOnScreen();
+    const timersBefore = heldTimers.length;
     await logIn(ANA);
 
     expect(screen.getByText(OFFER)).toBeTruthy();
+    expect(heldTimers.slice(timersBefore)).toContain(10_000); // counted again from the start
     await button('Desfazer');
     await waitFor(() => expect(server.sent('POST /api/people/11/conversations/undo').map((r) => r.session)).toEqual([ANA.id]));
+  });
+
+  test('a message already closed does not come back after logging in again', async () => {
+    open('/');
+    await talkToday();
+    await act(async () => { fireEvent.keyDown(document.body, { key: 'Escape' }); });
+    await waitFor(() => expect(screen.queryByText(OFFER)).toBeNull());
+
+    await expireSession();
+    await logIn(ANA);
+    noOfferOnScreen();
+  });
+
+  test('the login is a dialog named "Entrar de novo"', async () => {
+    open('/');
+    await screen.findByText('Cliente Alfa');
+    await expireSession();
+
+    const dialog = screen.getByRole('dialog', { name: 'Entrar de novo' });
+    expect(dialog.hasAttribute('aria-labelledby')).toBe(false); // there is no title to point to
+    expect(within(dialog).getByRole('button', { name: 'Entrar' })).toBeTruthy();
+  });
+
+  test('a message of no account shows over the login', async () => {
+    const logout = server.hold('POST /api/auth/logout');
+    open('/');
+    await button('Sair');
+    await logout.arrived;
+    await expireSession();
+    await act(async () => { logout.release(503); });
+
+    await screen.findByText('O Lembra está fora do ar no momento. Espere um pouco e tente de novo.');
+    expect(loginDialog()).toBeTruthy();
   });
 
   test('S4: what was typed stays and goes on the next save', async () => {
@@ -312,7 +356,8 @@ describe('the same account', () => {
     await screen.findByText('Tudo salvo.');
   });
 
-  test('an expired session is still the same account: a late failure is told', async () => {
+  /** A save still on its way fails only after the session expired. */
+  async function failASaveBehindTheLogin() {
     const save = server.hold('PUT /api/people/11');
     const name = await editContact();
     await leaveField(name);
@@ -320,8 +365,27 @@ describe('the same account', () => {
     await closeSheet();
     await expireSession();
     await act(async () => { save.release(500); });
+    await settle();
+    expect(screen.queryByText(LATE_FAILURE)).toBeNull();
+  }
 
-    await screen.findByText(/A última mudança em Cliente Alfa não foi salva/);
+  test('an expired session is still the same account: a late failure is told after logging in', async () => {
+    await failASaveBehindTheLogin();
+    await logIn(ANA);
+
+    expect(screen.getByText(LATE_FAILURE)).toBeTruthy();
+  });
+
+  test('a late failure behind the login is never told to another account', async () => {
+    await failASaveBehindTheLogin();
+    await logIn(BENTO);
+    await screen.findByText('Cliente Beta');
+    expect(screen.queryByText(LATE_FAILURE)).toBeNull();
+
+    await expireSession();
+    await logIn(ANA);
+    await screen.findByText('Cliente Alfa');
+    expect(screen.queryByText(LATE_FAILURE)).toBeNull();
   });
 
   test('S9: Back still saves what is missing, and says which contact failed', async () => {

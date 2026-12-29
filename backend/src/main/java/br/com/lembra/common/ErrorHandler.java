@@ -61,10 +61,10 @@ class ErrorHandler {
         return new ErrorResponse("Não foi possível usar estes dados. Confira e tente de novo.", Map.of());
     }
 
-    /** Another request deleted the contact while this one was running. */
-    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    /** No such record for this broker, or another request deleted it while this one was running. No body in either case. */
+    @ExceptionHandler({NotFoundException.class, ObjectOptimisticLockingFailureException.class})
     @ResponseStatus(HttpStatus.NOT_FOUND)
-    void alreadyDeleted() {}
+    void notFound() {}
 
     record ConflictResponse(String message, Map<String, String> fields, Object current) {}
 

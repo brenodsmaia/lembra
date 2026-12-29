@@ -16,7 +16,12 @@ export function LoggedIn({ children, ...login }: { children: (me: Broker) => Rea
     <>
       {children(me)}
       {/* Expired session: the login opens on top, and whatever was being typed stays underneath. */}
-      {me.expired && <Dialog open fullScreen aria-label="Entrar de novo"><LoginScreen me={me} /></Dialog>}
+      {me.expired && (
+        // The name goes on the element with the dialog role. There is no title for the "aria-labelledby" MUI adds.
+        <Dialog open fullScreen slotProps={{ paper: { 'aria-label': 'Entrar de novo', 'aria-labelledby': undefined } }}>
+          <LoginScreen me={me} />
+        </Dialog>
+      )}
     </>
   );
 }
