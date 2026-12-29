@@ -90,7 +90,8 @@ export function ReturnDialog({ request, onClose }: Props) {
   /** "Salvar", for the typed day. */
   function save() {
     if (!changed) return;
-    const wrong = returnDateError(date, isPartialDate(dateInput.current));
+    // With no date there is nothing to send: only "Cancelar o retorno" may send null. The field may have been emptied after some typing.
+    const wrong = date ? returnDateError(date, isPartialDate(dateInput.current)) : 'Informe dia, mês e ano.';
     setDateError(wrong);
     if (wrong) return focusError();
     void send(iso, 'other');

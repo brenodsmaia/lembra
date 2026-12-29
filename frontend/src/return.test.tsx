@@ -160,6 +160,21 @@ test('R4: an incomplete date or one out of the limits shows on the field, and no
   expect(bodies(ROUTE)).toEqual([{ returnDate: chosen.format('YYYY-MM-DD'), shown: null }]);
 });
 
+test('"Salvar" on a field emptied after some typing does not cancel the return', async () => {
+  server.moveReturn(11, day());
+  open('/');
+  await postpone();
+  await typeDayOnly();
+  // Emptied without a "keyup", as by cutting the text with the mouse.
+  await act(async () => { fireEvent.input(dialog().getByRole('spinbutton', { name: 'Dia' }), { target: { textContent: '' } }); });
+  await click(dialogButton('Salvar'));
+  await settle();
+
+  expect(server.sent(ROUTE)).toEqual([]);
+  expect(ana().returnDate).toBe(day());
+  expect(dialog().getByText('Informe dia, mês e ano.')).toBeTruthy();
+});
+
 test('R5: after a lost response, the same choice works and "Desfazer" goes back to the original', async () => {
   const lost = server.hold(ROUTE);
   open('/');
@@ -383,6 +398,7 @@ describe('the choices of the dialog', () => {
 
   test('"Segunda" is left out when it is tomorrow', async () => {
     on('2027-01-03'); // a Sunday
+    server.moveReturn(11, '2027-01-03'); // due on that day: the data was created with the real date
     open('/');
     await postpone();
     expect(dialog().getByRole('button', { name: 'Amanhã, 04/01' })).toBeTruthy();
