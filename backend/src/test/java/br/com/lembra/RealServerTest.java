@@ -39,13 +39,13 @@ class RealServerTest {
     void largeFileGetsAMessageAndLoginIsRequired() throws Exception {
         try (var http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).cookieHandler(cookies).build()) {
             http.send(request("/api/auth/me").GET().build(), HttpResponse.BodyHandlers.discarding()); // receives the XSRF-TOKEN cookie
-            assertThat(sendFile()).startsWith("HTTP/1.1 401");
+            assertThat(sendFile("")).startsWith("HTTP/1.1 401");
 
             var signUp = request("/api/auth/register").header("X-XSRF-TOKEN", csrf()).header("Content-Type", "application/json")
                     .POST(BodyPublishers.ofString("{\"name\":\"T\",\"email\":\"real@teste.local\",\"password\":\"segredo-123\"}")).build();
             assertThat(http.send(signUp, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(201);
 
-            assertThat(sendFile()).startsWith("HTTP/1.1 400").contains("10 MB");
+            assertThat(sendFile("")).startsWith("HTTP/1.1 400").contains("10 MB");
         }
     }
 
@@ -75,6 +75,56 @@ class RealServerTest {
         }
     }
 
+    /** The answer as Tomcat writes it: MockMvc cannot show that nothing follows the headers. */
+    @Test
+    void anotherAccountOnTheScreenGetsAnEmpty401() throws Exception {
+        try (var http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).cookieHandler(cookies).build()) {
+            http.send(request("/api/auth/me").GET().build(), HttpResponse.BodyHandlers.discarding());
+            assertThat(postJson(http, "/api/auth/register", "{\"name\":\"T\",\"email\":\"conta@teste.local\",\"password\":\"segredo-123\"}")).isEqualTo(201);
+            String id = http.send(request("/api/auth/me").GET().build(), HttpResponse.BodyHandlers.ofString()).body().replaceAll(".*\"id\":(\\d+).*", "$1");
+            assertThat(postJson(http, "/api/people", "{\"name\":\"Cliente Sigiloso\",\"phone\":\"21900000001\",\"status\":\"LEAD\"}")).isEqualTo(201);
+
+            for (String headers : new String[] {"X-Broker: 999999\r\n", "X-Broker:\r\n", "X-Broker: abc\r\n", "X-Broker: " + id + ", " + id + "\r\n",
+                    "X-Broker: " + id + "\r\nX-Broker: 999999\r\n"})
+                assertEmpty401(send("GET", "/api/people", headers));
+            assertThat(send("GET", "/api/people", "X-Broker: " + id + "\r\n")).startsWith("HTTP/1.1 200").contains("Cliente Sigiloso");
+            assertThat(send("GET", "/api/people", "")).startsWith("HTTP/1.1 200");
+            // Without the CSRF token, and before the uploaded file is read (with the right account this file gets a 400)
+            assertEmpty401(send("POST", "/api/samples", "X-Broker: 999999\r\nContent-Length: 0\r\n"));
+            assertThat(sendFile("X-Broker: 999999\r\n")).startsWith("HTTP/1.1 401").contains("Content-Length: 0").doesNotContain("10 MB");
+
+            // Other spellings of an address: whatever reaches a controller is checked, and the server rejects the rest
+            for (String path : new String[] {"/%61pi/people", "/api/%70eople"}) {
+                assertThat(send("GET", path, "X-Broker: " + id + "\r\n")).startsWith("HTTP/1.1 200").contains("Cliente Sigiloso");
+                assertEmpty401(send("GET", path, "X-Broker: 999999\r\n"));
+            }
+            for (String path : new String[] {"/api/auth/%6De", "/api/auth/me/", "/api/people/"})
+                assertEmpty401(send("GET", path, "X-Broker: 999999\r\n"));
+            for (String path : new String[] {"//api/people", "/api//people", "/api;x/people", "/api/people;x", "/API/people",
+                    "/api/auth/me;/../../people", "/api/auth/me/../../people", "/api/auth/me/%2e%2e/%2e%2e/people", "/api/auth%2F..%2Fpeople"})
+                assertThat(send("GET", path, "X-Broker: 999999\r\n")).as(path).doesNotStartWith("HTTP/1.1 2").doesNotContain("Cliente Sigiloso");
+        }
+    }
+
+    private static void assertEmpty401(String response) {
+        assertThat(response).startsWith("HTTP/1.1 401").contains("Content-Length: 0\r\n").endsWith("\r\n\r\n");
+        assertThat(response.indexOf("\r\n\r\n")).isEqualTo(response.length() - 4);
+    }
+
+    /** One request written by hand, with the cookies of the browser, and the whole response. */
+    private String send(String method, String path, String headers) throws Exception {
+        try (var connection = new Socket("localhost", port)) {
+            connection.setSoTimeout(20_000);
+            connection.getOutputStream().write((method + " " + path + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nCookie: " + cookieHeader()
+                    + "\r\n" + headers + "\r\n").getBytes());
+            return new String(connection.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private String cookieHeader() {
+        return cookies.getCookieStore().getCookies().stream().map(c -> c.getName() + "=" + c.getValue()).collect(Collectors.joining("; "));
+    }
+
     private int postJson(HttpClient http, String path, String json) throws Exception {
         return http.send(request(path).header("X-XSRF-TOKEN", csrf()).header("Content-Type", "application/json")
                 .POST(BodyPublishers.ofString(json)).build(), HttpResponse.BodyHandlers.discarding()).statusCode();
@@ -88,11 +138,9 @@ class RealServerTest {
      * Sends the whole file before reading the response, as browsers do. Java's HttpClient reads while sending and would hide the cut.
      * The size is over the 10 MB limit and under max-swallow-size (15 MB): above that the server hangs up without a readable message.
      */
-    private String sendFile() throws Exception {
+    private String sendFile(String extraHeaders) throws Exception {
         String headers = "POST /api/imports/spreadsheet HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: multipart/form-data; boundary=x\r\n"
-                + "X-XSRF-TOKEN: " + csrf() + "\r\nCookie: " + cookies.getCookieStore().getCookies().stream()
-                        .map(c -> c.getName() + "=" + c.getValue()).collect(Collectors.joining("; "))
-                + "\r\nContent-Length: 14000000\r\n\r\n";
+                + "X-XSRF-TOKEN: " + csrf() + "\r\nCookie: " + cookieHeader() + "\r\n" + extraHeaders + "Content-Length: 14000000\r\n\r\n";
         byte[] start = "--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.xlsx\"\r\n\r\n".getBytes();
         try (var connection = new Socket("localhost", port)) {
             connection.setSoTimeout(20_000);

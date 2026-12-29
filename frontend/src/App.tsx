@@ -65,7 +65,10 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
   const queryClient = useQueryClient();
   const showToast = useToast();
   // The open sheet lives in the address (?contact=people-12), so the phone's Back button closes the sheet, not the site.
-  const match = /^(people|companies)-(new|\d+)$/.exec(new URLSearchParams(search).get('contact') ?? '');
+  // Right after an account takes over, the router may still hold the address the previous one left: its sheet is not opened.
+  const [outdated, setOutdated] = useState(() => (search === window.location.search ? undefined : search));
+  if (outdated !== undefined && search !== outdated) setOutdated(undefined); // the router caught up
+  const match = /^(people|companies)-(new|\d+)$/.exec(new URLSearchParams(search === outdated ? '' : search).get('contact') ?? '');
   const sheet: OpenedContact | null = match && { kind: match[1] as Kind, id: match[2] === 'new' ? null : Number(match[2]) };
   const openContact = ({ kind, id }: OpenedContact) => navigate(`${pathname}?contact=${kind}-${id ?? 'new'}`, { state: { fromScreen: true } });
   /** Closes the sheet and any dialog over it. Reads the browser's current step, because a save may finish after the Back button. */
@@ -102,11 +105,15 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
     if (items.length && !window.confirm('A lista da tela Importar ainda não foi gravada e será perdida. Sair mesmo assim?')) return;
     try {
       await api.logout();
+      // The account is over as soon as the server confirms, whatever happens to the next request.
       onLeave('');
-      await queryClient.fetchQuery({ queryKey: ['me'], queryFn: api.me }); // back to login, with a new protection cookie
+      queryClient.setQueryData(['me'], null);
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
       if (pathname === '/conta') navigate('/', { replace: true }); // the next person must not land on the deletion step
       showToast('Você saiu.'); // replaces a message that may still show a client's name
+      const current = await api.me(); // brings a new protection cookie
+      // Kept only if nobody logged in on this screen while waiting.
+      if (current && !queryClient.getQueryData(['me'])) queryClient.setQueryData(['me'], current);
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Não foi possível sair.');
     }
@@ -141,6 +148,9 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
     return () => { cancelled = true; window.clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deletionUnsure, onDeletionStep]);
+
+  // The account left the tab and these screens are about to be replaced: drawn again, they would ask for its data once more.
+  if (!isCurrent()) return null;
 
   return (
     <AliveContext value={alive}><NoteContext value={openNote}><OwnToasts owner={me.id} alive={alive}>
