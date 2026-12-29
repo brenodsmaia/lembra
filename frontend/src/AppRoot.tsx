@@ -7,7 +7,7 @@ import dayjs from 'dayjs';
 import 'dayjs/locale/pt-br';
 import { StrictMode } from 'react';
 import { BrowserRouter } from 'react-router-dom';
-import { ApiError, setSessionExpiredHandler, type Broker } from './api';
+import { ApiError, setSessionExpiredHandler, setShownAccountReader, type Broker } from './api';
 import { App } from './App';
 import { Toasts } from './components/Toasts';
 import { theme } from './theme';
@@ -18,6 +18,7 @@ export function createQueryClient() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: (n, e) => n < 2 && !(e instanceof ApiError && e.status >= 400 && e.status < 500) } },
   });
+  setShownAccountReader(() => queryClient.getQueryData<Broker | null>(['me'])?.id);
   // Expired session: App.tsx asks for the password on top of the screen, without losing what was typed.
   setSessionExpiredHandler(() => queryClient.setQueryData<Broker | null>(['me'], (me) => me && { ...me, expired: true }));
   return queryClient;

@@ -58,7 +58,7 @@ Tests: `cd backend && mvn test` (uses Docker to create a temporary PostgreSQL) a
 
 It is a single backend, split into modules (one package each):
 
-- `auth`: accounts (including their deletion), login, security and the emails with links
+- `auth`: accounts (including their deletion), login, security and the emails with links. A request to `/api/**` may say in the `X-Broker` header which account the screen is showing; if it is not the logged-in one, the answer is 401 (logging in and out and password recovery ignore it)
 - `contacts`: what people and companies share (`Contact`, its status, list filters and base repository), including "Falei hoje" and the talk notes (`Conversations`)
 - `people` and `companies`: one module, one class and one table for each
 - `reminders`: how many months between reminders

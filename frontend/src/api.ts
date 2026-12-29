@@ -59,8 +59,15 @@ export class ApiError extends Error {
 }
 
 let onSessionExpired = () => {};
-/** Sets what to do when the server asks to log in again (see main.tsx). */
+/** Sets what to do when the server asks to log in again (see AppRoot.tsx). */
 export const setSessionExpiredHandler = (action: () => void) => { onSessionExpired = action; };
+
+let shownAccount = (): number | undefined => undefined;
+/** Sets how to know which account this tab is showing, if it knows already (see AppRoot.tsx). */
+export const setShownAccountReader = (read: () => number | undefined) => { shownAccount = read; };
+
+let logins = 0; // tells the requests of a previous login from those of the current one, even of the same account
+const newLogin = (broker: Broker) => { logins++; return broker; };
 
 const MAX_UPLOAD = 10 * 1024 * 1024; // same limit as the server
 const FILE_TOO_LARGE = 'O arquivo passa de 10 MB. Envie um menor.';
@@ -81,6 +88,9 @@ function parseJson(text: string) {
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const csrf = /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1];
   const uploading = body instanceof FormData;
+  // Every tab shares the session: the server refuses the request if it is no longer of the account shown here.
+  const account = shownAccount();
+  const login = logins;
   let response: Response;
   let text: string;
   try {
@@ -89,6 +99,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
       headers: {
         ...(body !== undefined && !uploading && { 'Content-Type': 'application/json' }),
         ...(csrf && { 'X-XSRF-TOKEN': decodeURIComponent(csrf) }),
+        ...(account !== undefined && { 'X-Broker': String(account) }),
       },
       body: body === undefined || uploading ? body : JSON.stringify(body),
     });
@@ -104,7 +115,8 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     return json as T;
   }
   if (response.status === 401 && url !== '/api/auth/me') {
-    onSessionExpired();
+    // A late answer, to a request made before the current login, says nothing about the session of now.
+    if (account === shownAccount() && login === logins) onSessionExpired();
     throw new ApiError(401, 'Foi preciso entrar de novo. Agora é só repetir o que você estava fazendo.');
   }
   throw new ApiError(response.status, json?.message || defaultMessage(response.status, uploading), json?.fields ?? {}, json?.current);
@@ -120,9 +132,9 @@ async function upload<T>(url: string, content: Blob) {
 export const api = {
   // null = nobody logged in
   me: () => request<Broker>('GET', '/api/auth/me').catch((e: ApiError) => { if (e.status === 401) return null; throw e; }),
-  login: (d: { email: string; password: string }) => request<Broker>('POST', '/api/auth/login', d),
+  login: (d: { email: string; password: string }) => request<Broker>('POST', '/api/auth/login', d).then(newLogin),
   authOptions: () => request<{ inviteRequired: boolean; emailEnabled: boolean }>('GET', '/api/auth/options'),
-  register: (d: { name: string; email: string; password: string; inviteCode?: string }) => request<Broker>('POST', '/api/auth/register', d),
+  register: (d: { name: string; email: string; password: string; inviteCode?: string }) => request<Broker>('POST', '/api/auth/register', d).then(newLogin),
   logout: () => request<void>('POST', '/api/auth/logout'),
   // The secret of an email link only travels in the body: addresses end up in logs.
   forgotPassword: (email: string) => request<void>('POST', '/api/auth/password/forgot', { email }),

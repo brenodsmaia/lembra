@@ -11,13 +11,15 @@ What is left to do, from highest to lowest priority in each block. When an item 
 - [ ] Ask the lawyer whether being the client of a health insurer is sensitive data, and whether Lembra needs a contract with each broker
 - [ ] Once online, check that the server matches the policy: region, disk encryption and the S3 expiry rule. Delete leftover copies of the data (`lembra_before_*` databases, `/root/*.dump`, the backup from before the English version)
 - [ ] Check the name Lembra at INPI (trademark office) and registro.br (domain registry)
-- [ ] **Next story.** Extend to every request the account check that the account deletion already has. In the same change, only an answer to the current login may ask to log in again
+- [ ] Review what the browser itself suggests in the contact and import fields, for people who share a computer: check it in real browsers first, then set `autoComplete` starting from `TextInput.tsx` (low priority, small)
+- [ ] When someone logs out or changes accounts, update the other open tabs right away (low priority, small)
 - [ ] Before allowing sign-up without an invite code: review the usage limits per account (contacts and requests), with a clear message when one is reached
 
 ## Known problems
 
-- [ ] The automated tests of the screens only cover changing accounts, leaving and logging in again. Next: the contact sheet (saving by itself, conflicts, undo), the part most likely to break
+- [ ] The automated tests of the screens only cover changing accounts (in one tab or in two), leaving and logging in again. Next: the contact sheet (saving by itself, conflicts, undo), the part most likely to break
 - [ ] Contact sheet, both rare: after "Falei hoje", cancel a load of the same contact still on its way; and save nothing while the question "Fechar sem salvar?" (close without saving) is open. Do it together with the tests of the sheet
+- [ ] Asked by the broker: when someone returns to their own account in a tab, say if their last change was not saved, without naming the client. Only in the memory of the tab, never in the browser's storage, and only for that account (small)
 - [ ] The phone's Back button closes the whole sheet or dialog, not just the calendar, option list or suggestions open in it, and does not leave "Selecionar" (select) mode
 - [ ] With the contact sheet open, the keyboard cannot reach the buttons of the quick message ("Anotar", "Desfazer"), because the sheet keeps the focus. "Anotar conversa" in the sheet can be reached; "Desfazer" has no other way
 - [ ] Screen readers may not announce the name of the "Entrar de novo" (log in again) window: the name is not on the element with the dialog role (small)
@@ -35,7 +37,7 @@ What is left to do, from highest to lowest priority in each block. When an item 
 
 Proposed by an agent playing the role of a broker. They are hypotheses, to be confirmed with real brokers. Details, acceptance criteria and sources in [docs/requirements.md](docs/requirements.md).
 
-- [ ] After item 1 (done), the broker's first request: when nobody answers, change or cancel the return day without recording a talk that did not happen (small)
+- [ ] **Next story.** After item 1 (done), the broker's first request: when nobody answers, change or cancel the return day without recording a talk that did not happen (small)
 - [ ] Then: show what was agreed at the top of the contact sheet; in the overdue list, say when it was an agreed return (small)
 - [ ] Later: edit a talk note; write a note while creating a contact; a "Com retorno" (with a return) filter in the lists (small)
 - [ ] 2. Coverage period, monthly fee and renewal reminder (medium; insurer and plan already done)
@@ -60,6 +62,7 @@ Proposed by an agent playing the role of a broker. They are hypotheses, to be co
 
 ## Done
 
+- [x] The server checks, on every request, that the account shown in the tab is the one logged in; if not, the tab asks to log in again and keeps what was typed. Only an answer to the current login may ask for it
 - [x] Quick messages and pending saves belong to the account that started them: they end when another account takes the tab, and stay when the same one logs in again
 - [x] First automated tests of the screens (`npm test`), with a fake server
 - [x] After "Falei hoje" (I talked today), an optional note of what was agreed and a return date, shown in the schedule on that day, with the history of talks in the contact sheet

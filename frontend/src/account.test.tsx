@@ -1,4 +1,5 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { notifyManager } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AppRoot, createQueryClient } from './AppRoot';
 import { ANA, BENTO, fakeServer, PASSWORD } from './test/fakeServer';
@@ -9,15 +10,30 @@ import type { Broker } from './api';
 const OFFER = /Cliente Alfa: próximo contato em/;
 const ACCOUNT_DELETED = 'Sua conta e seus cadastros foram excluídos.';
 
+// A slow computer only makes the tests take longer: waiting for the screen has a generous limit.
+configure({ asyncUtilTimeout: 20_000 });
+const realSetTimeout = globalThis.setTimeout;
+/** Time limits of the messages asked for during a test. */
+let heldTimers: number[];
+
 let server: ReturnType<typeof fakeServer>;
 let queryClient: ReturnType<typeof createQueryClient>;
 
 beforeEach(() => {
+  // Messages close by themselves after some seconds. Here that clock never runs, so only the app can remove them.
+  heldTimers = [];
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number, ...args: []) => {
+    if (ms === undefined || ms < 3000 || ms > 10_000) return realSetTimeout(run, ms, ...args);
+    heldTimers.push(ms);
+    return 0;
+  }) as typeof setTimeout);
   server = fakeServer();
   vi.stubGlobal('fetch', server.fetch);
   vi.stubGlobal('scrollTo', () => {});
+  Element.prototype.scrollIntoView = () => {}; // jsdom does not scroll
 });
 afterEach(() => {
+  notifyManager.setScheduler((run) => setTimeout(run, 0));
   cleanup();
   queryClient.clear();
   vi.unstubAllGlobals();
@@ -35,7 +51,25 @@ const settle = () => act(() => new Promise<void>((ok) => { setTimeout(ok, 100); 
 const click = (element: Element) => act(async () => { fireEvent.click(element); });
 const type = (input: Element, value: string) => act(async () => { fireEvent.change(input, { target: { value } }); });
 const button = async (name: string | RegExp) => click(await screen.findByRole('button', { name }));
-const back = () => act(async () => { window.history.back(); await new Promise((ok) => setTimeout(ok, 100)); });
+const back = () => act(() => new Promise<void>((ok) => {
+  window.addEventListener('popstate', () => { setTimeout(ok); }, { once: true });
+  window.history.back();
+}));
+
+/** Comes back to the tab, which reloads what is on screen. */
+const returnToTab = () => act(async () => { window.dispatchEvent(new Event('visibilitychange')); });
+const loginDialog = () => screen.queryByLabelText('Entrar de novo');
+/** What the server accepted from a tab showing one account while the session was of another. */
+const accepted = () => server.requests.filter((r) => r.broker !== null && r.broker !== String(r.session) && r.status! < 300 && !r.path.startsWith('/api/auth/'));
+/** Requests that reached the session of the second account. */
+const inBentosSession = () => server.requests.filter((r) => r.session === BENTO.id);
+
+/** Another tab logs in to the second account, and this one finds out on its next request. */
+async function otherTabLogsIn() {
+  server.loginElsewhere(BENTO);
+  await returnToTab();
+  await screen.findByLabelText('Entrar de novo');
+}
 
 /** The session ends on the server, and the app finds out when it reloads what is on screen, as on returning to the tab. */
 async function expireSession() {
@@ -81,7 +115,8 @@ describe('another account takes the tab', () => {
     open('/');
     await talkToday();
     await expireSession();
-    expect(screen.getByText(OFFER)).toBeTruthy(); // still Ana's tab, and not timed out
+    expect(screen.getByText(OFFER)).toBeTruthy(); // still Ana's tab
+    expect(heldTimers).toContain(10_000); // and its time limit is not running: only the switch can remove it
 
     await logIn(BENTO);
     await screen.findByText('Cliente Beta');
@@ -369,5 +404,280 @@ describe('the same account', () => {
     await act(async () => { retry.release(500); });
 
     await screen.findByText('A última mudança em Cliente Alfa não foi salva. Algo deu errado. Tente de novo.');
+  });
+});
+
+describe('another tab logs in to another account', () => {
+  const nothingOfBentoOnScreen = () => expect(document.body.textContent).not.toMatch(/Cliente Beta/);
+  const namesOf = (broker: Broker) => server.data[broker.id].people.map((c) => c.name);
+
+  test('T1: the login opens with the first account, and nothing of the other one shows', async () => {
+    open('/pessoas');
+    await screen.findByText('Cliente Alfa');
+
+    await otherTabLogsIn();
+    await settle();
+
+    const login = within(screen.getByLabelText('Entrar de novo'));
+    expect(login.getByLabelText<HTMLInputElement>('E-mail').value).toBe(ANA.email);
+    nothingOfBentoOnScreen();
+    expect(accepted()).toEqual([]);
+  });
+
+  test('T2: a new contact is not stored in the other account, and stays typed for the first one', async () => {
+    open('/pessoas');
+    await button('Nova pessoa');
+    const name = await screen.findByLabelText<HTMLInputElement>(/^Nome/);
+    await type(name, 'Cliente Gama');
+    await type(screen.getByRole('textbox', { name: /^Telefone$/ }), '11900000009');
+
+    server.loginElsewhere(BENTO);
+    await button('Cadastrar');
+    await screen.findByLabelText('Entrar de novo');
+    expect(namesOf(BENTO)).toEqual(['Cliente Beta']);
+
+    await logIn(ANA);
+    expect(name.value).toBe('Cliente Gama');
+    expect(server.sent('POST /api/people').map((r) => r.status)).toEqual([401]); // nothing went again by itself
+    await button('Cadastrar');
+    await screen.findByText('Cadastro salvo.');
+    expect(namesOf(ANA)).toEqual(['Cliente Alfa', 'Cliente Gama']);
+    expect(accepted()).toEqual([]);
+  });
+
+  test('T3: an edited contact is not stored there, and the edit stays', async () => {
+    const name = await editContact();
+
+    server.loginElsewhere(BENTO);
+    await leaveField(name);
+    await screen.findByLabelText('Entrar de novo');
+    await logIn(ANA);
+
+    expect(name.value).toBe('Cliente Alfa Editado');
+    expect(server.sent('PUT').map((r) => r.status)).toEqual([401]);
+    expect(namesOf(ANA)).toEqual(['Cliente Alfa']);
+    expect(accepted()).toEqual([]);
+  });
+
+  test('T3: the import list is not stored there, and stays', async () => {
+    open('/importar');
+    await button('Começar');
+    await type(await screen.findByLabelText(/^Nome/), 'Cliente Delta');
+    await button('Adicionar à lista');
+    const save = await screen.findByRole<HTMLButtonElement>('button', { name: 'Importar 1' });
+    await waitFor(() => expect(save.disabled).toBe(false));
+
+    server.loginElsewhere(BENTO);
+    await click(save);
+    await screen.findByLabelText('Entrar de novo');
+    expect(namesOf(BENTO)).toEqual(['Cliente Beta']);
+
+    await logIn(ANA);
+    expect(screen.getByText('Cliente Delta')).toBeTruthy();
+    expect(server.sent('POST /api/imports').filter((r) => r.path === '/api/imports').map((r) => r.status)).toEqual([401]);
+    expect(accepted()).toEqual([]);
+  });
+
+  test('T4: the other account logs in here too: messages and edits of the first one end', async () => {
+    open('/');
+    await talkToday();
+    await otherTabLogsIn();
+
+    await logIn(BENTO);
+    await screen.findByText('Cliente Beta');
+    expect(screen.queryByText(OFFER)).toBeNull();
+    nothingOfAnaOnScreen();
+    expect(accepted()).toEqual([]);
+  });
+
+  test('T8: a deletion whose answer got lost is not announced, and the other account is not touched', async () => {
+    const deletion = server.hold('POST /api/auth/account/deletion');
+    open('/conta?excluir=1');
+    await type(await screen.findByLabelText('Senha'), PASSWORD);
+    await button('Excluir para sempre');
+    await deletion.arrived;
+    server.loginElsewhere(BENTO);
+    await act(async () => { deletion.release('lost'); });
+    await screen.findByText(/não sabemos se a conta foi excluída/);
+
+    await button('Excluir para sempre'); // tries again to find out
+    await screen.findByText(/Sua sessão terminou/);
+
+    expect(screen.queryByText(ACCOUNT_DELETED)).toBeNull();
+    nothingOfBentoOnScreen();
+    expect(namesOf(BENTO)).toEqual(['Cliente Beta']);
+    expect(accepted()).toEqual([]);
+  });
+});
+
+describe('a late answer in the same tab', () => {
+  test.each([['another account', BENTO], ['the same account again', ANA]])('T5: a late 401 does not ask for the login after %s logs in', async (_, next) => {
+    const save = server.hold('PUT /api/people/11');
+    const name = await editContact();
+    await leaveField(name);
+    await save.arrived;
+    await expireSession();
+    await logIn(next);
+
+    await act(async () => { save.release(401); });
+    await settle();
+    expect(loginDialog()).toBeNull();
+    // Whoever sent it is still told, if it is the same account.
+    if (next === ANA) expect(screen.getByText(/Foi preciso entrar de novo/)).toBeTruthy();
+
+    await expireSession(); // a 401 of now still opens the login
+  });
+
+  // Which is drawn first, the new account or the new address, depends on timing. Both orders are tried.
+  test.each([
+    ['people-11', 'Cliente Alfa', 'address'], ['companies-31', 'Padaria Inventada', 'address'],
+    ['people-11', 'Cliente Alfa', 'account'], ['companies-31', 'Padaria Inventada', 'account'],
+  ])('T6: with %s (%s) open, nothing of it is asked for after another logs in, new %s drawn first', async (contact, name, first) => {
+    if (first === 'account') notifyManager.setScheduler(queueMicrotask);
+    open(`/?contact=${contact}`);
+    await screen.findByDisplayValue(name);
+    await expireSession();
+
+    await logIn(BENTO);
+    await screen.findByText('Cliente Beta');
+
+    const [kind, id] = contact.split('-');
+    expect(inBentosSession().filter((r) => r.path.startsWith(`/api/${kind}/${id}`))).toEqual([]);
+    nothingOfAnaOnScreen();
+  });
+});
+
+describe('the address the previous account left', () => {
+  test('T6: does not keep the next account from opening the same kind of sheet', async () => {
+    notifyManager.setScheduler(queueMicrotask); // the new account drawn before the new address
+    open('/pessoas?contact=people-new');
+    await screen.findByLabelText(/^Nome/);
+    await expireSession();
+    await logIn(BENTO);
+    await screen.findByText('Cliente Beta');
+    expect(screen.queryByRole('button', { name: 'Cadastrar' })).toBeNull();
+
+    await click(screen.getAllByRole('link', { name: 'Pessoas' })[0]);
+    await button('Nova pessoa');
+    await screen.findByRole('button', { name: 'Cadastrar' });
+  });
+});
+
+describe('"Sair" confirmed', () => {
+  async function leaveWithASaveOnItsWay() {
+    const save = server.hold('PUT /api/people/11');
+    const logout = server.hold('POST /api/auth/logout');
+    const name = await editContact();
+    await leaveField(name);
+    await save.arrived;
+    await closeSheet();
+    await button('Sair');
+    await logout.arrived;
+    const me = server.hold('GET /api/auth/me');
+    await act(async () => { logout.release(); });
+    await me.arrived;
+    return { save, me };
+  }
+
+  test('T7: the login shows even if the next request fails, and a late answer says nothing', async () => {
+    const { save, me } = await leaveWithASaveOnItsWay();
+
+    await act(async () => { me.release(429); }); // a failure the app does not try again by itself
+    await screen.findByRole('button', { name: 'Entrar' });
+    await screen.findByText(/Foram muitas tentativas/);
+    await act(async () => { save.release(500); });
+    await settle();
+
+    expect(screen.queryByText(/não foi salva/)).toBeNull();
+    nothingOfAnaOnScreen();
+
+    await type(screen.getByLabelText('E-mail'), BENTO.email);
+    await type(screen.getByLabelText('Senha'), PASSWORD);
+    await button('Entrar');
+    await screen.findByText('Cliente Beta');
+  });
+
+  test('T7: the account is over before the next request is answered', async () => {
+    const { save } = await leaveWithASaveOnItsWay();
+
+    await act(async () => { save.release(500); });
+    await settle();
+
+    expect(screen.queryByText(/não foi salva/)).toBeNull();
+    nothingOfAnaOnScreen();
+    expect(screen.getByText('Você saiu.')).toBeTruthy();
+  });
+
+  test('T7: if the same account comes back, saving and messages work', async () => {
+    const { me } = await leaveWithASaveOnItsWay();
+    server.loginElsewhere(ANA);
+    await act(async () => { me.release(200, ANA); });
+
+    await click(await screen.findByText('Cliente Alfa'));
+    const name = await screen.findByLabelText<HTMLInputElement>(/^Nome/);
+    await act(async () => { name.focus(); });
+    await type(name, 'Cliente Alfa de Volta');
+    await leaveField(name);
+    await screen.findByText('Tudo salvo.');
+    await button('Falei hoje');
+    await screen.findByText(/Cliente Alfa de Volta: próximo contato em/);
+  });
+
+  // No login happens in this tab here: only the account tells that the late answer is not about it.
+  test('T5: a late 401 does not ask for the login if the next request finds another account', async () => {
+    const { save, me } = await leaveWithASaveOnItsWay();
+    server.loginElsewhere(BENTO);
+    await act(async () => { me.release(200, BENTO); });
+    await screen.findByText('Cliente Beta');
+    await act(async () => { save.release(401); });
+    await settle();
+    expect(loginDialog()).toBeNull();
+  });
+
+  // What the request after "Sair" brings, when someone has already logged in on the screen it showed.
+  test.each([['nobody', undefined], ['the previous account', 200]])('T7: if it answers %s after another login, the new account stays', async (_, status) => {
+    const { me } = await leaveWithASaveOnItsWay();
+    await type(await screen.findByLabelText('E-mail'), BENTO.email);
+    await type(screen.getByLabelText('Senha'), PASSWORD);
+    await button('Entrar');
+    await screen.findByText('Cliente Beta');
+
+    await act(async () => { me.release(status, ANA); });
+    await settle();
+
+    expect(screen.getByText(BENTO.name)).toBeTruthy(); // the name at the top
+    expect(loginDialog()).toBeNull();
+    nothingOfAnaOnScreen();
+  });
+});
+
+describe('the account of the tab', () => {
+  test('T9: every request with an account open says which one it is', async () => {
+    open('/');
+    await talkToday();
+    expect(server.requests[0]).toMatchObject({ path: '/api/auth/me', broker: null }); // not known yet
+    await click(screen.getAllByRole('link', { name: 'Pessoas' })[0]);
+    await click(await screen.findByText('Cliente Alfa'));
+    const name = await screen.findByLabelText<HTMLInputElement>(/^Nome/);
+    await act(async () => { name.focus(); });
+    await type(name, 'Cliente Alfa Editado');
+    await leaveField(name);
+    await screen.findByText('Tudo salvo.');
+    await closeSheet();
+    await click(screen.getAllByRole('link', { name: 'Importar' })[0]);
+    const input = await screen.findByLabelText('Enviar planilha', { selector: 'input' });
+    await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], 'lista.csv')] } }); });
+    await click(screen.getByRole('link', { name: 'Minha conta' }));
+    await settle();
+
+    const opened = server.requests.slice(1);
+    expect(opened.map((r) => r.path)).toEqual(expect.arrayContaining(['/api/schedule', '/api/people', '/api/people/11', '/api/imports/spreadsheet', '/api/auth/account']));
+    expect(opened.filter((r) => r.broker !== String(ANA.id))).toEqual([]);
+
+    await expireSession();
+    await logIn(BENTO);
+    await screen.findByText('Cliente Beta');
+    expect(inBentosSession().length).toBeGreaterThan(0);
+    expect(inBentosSession().filter((r) => r.broker !== String(BENTO.id))).toEqual([]);
   });
 });

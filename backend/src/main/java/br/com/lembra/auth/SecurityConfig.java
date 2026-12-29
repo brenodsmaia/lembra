@@ -4,14 +4,18 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Collections;
 import java.util.Locale;
+import java.util.Set;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -22,6 +26,8 @@ import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 
 @Configuration
 class SecurityConfig {
@@ -29,11 +35,18 @@ class SecurityConfig {
     private static final String CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
             + "img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
+    private static final RequestMatcher API = PathPatternRequestMatcher.withDefaults().matcher("/api/**");
+
+    /** What a screen needs to find out who is logged in, log in or log out, whatever account it was showing. Exact addresses only. */
+    private static final Set<String> FOR_ANY_ACCOUNT = Set.of("/api/auth/me", "/api/auth/login", "/api/auth/logout",
+            "/api/auth/register", "/api/auth/options", "/api/auth/password/forgot", "/api/auth/password/reset");
+
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         return http
                 .csrf(CsrfConfigurer::spa) // the frontend sends the XSRF-TOKEN cookie back in the X-XSRF-TOKEN header
                 .addFilterBefore(SecurityConfig::requireLoginForFiles, CsrfFilter.class)
+                .addFilterBefore(SecurityConfig::requireTheAccountOnScreen, CsrfFilter.class) // also before a file is read
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/api/auth/login", "/api/auth/register", "/api/auth/options",
                                 "/api/auth/password/forgot", "/api/auth/password/reset").permitAll()
@@ -61,6 +74,23 @@ class SecurityConfig {
         boolean file = type != null && type.toLowerCase(Locale.ROOT).startsWith("multipart/");
         if (file && SecurityContextHolder.getContext().getAuthentication() == null)
             ((HttpServletResponse) res).setStatus(HttpStatus.UNAUTHORIZED.value());
+        else chain.doFilter(req, res);
+    }
+
+    /**
+     * All tabs of a browser share the session, so a screen says in X-Broker which account it is showing. If that is not the
+     * logged-in one, the answer is an empty 401 and nothing is read or saved. The header can only refuse: the data is always
+     * filtered by the session. Without the header, or without a login, nothing changes.
+     */
+    private static void requireTheAccountOnScreen(ServletRequest req, ServletResponse res, FilterChain chain) throws IOException, ServletException {
+        var request = (HttpServletRequest) req;
+        var shown = Collections.list(request.getHeaders("X-Broker"));
+        if (!shown.isEmpty() && API.matches(request)
+                && !FOR_ANY_ACCOUNT.contains(request.getRequestURI().substring(request.getContextPath().length()))
+                && SecurityContextHolder.getContext().getAuthentication() instanceof Authentication login
+                && login.getPrincipal() instanceof LoggedInBroker me
+                && !shown.stream().allMatch(me.id().toString()::equals))
+            ((HttpServletResponse) res).setStatus(HttpStatus.UNAUTHORIZED.value()); // sendError would add a body
         else chain.doFilter(req, res);
     }
 
