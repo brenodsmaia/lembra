@@ -31,6 +31,21 @@ function changeReturn(found: Contact, { returnDate = null, shown = null }: { ret
   return { status: 200, body: found };
 }
 
+const refusedText = (message: string, text: string): Answer => ({ status: 400, body: { message, fields: { text } } });
+
+/** The rest of the server's order: the note, an empty text, a repeated request, a change made elsewhere, then the new text. */
+function correctNote(note: Conversation | undefined, { text, shown }: { text?: string | null; shown?: string | null }): Answer {
+  if (!note) return { status: 404 };
+  const typed = (text ?? '').trim();
+  const empty = 'Escreva o que ficou combinado. Para tirar a anotação, use Apagar.';
+  if (!typed) return refusedText(empty, empty);
+  if (note.text !== typed) {
+    if (note.text !== shown) return { status: 409, body: { message: 'Este cadastro foi alterado em outra tela.', fields: {}, current: note } };
+    note.text = typed;
+  }
+  return { status: 200, body: note };
+}
+
 /**
  * "session" is the account the request arrived with; null if there was none.
  * "broker" is the X-Broker header, the account the tab says it is showing. "status" is how it was answered.
@@ -119,8 +134,11 @@ export function fakeServer() {
     }
     if (!match[2]) return { status: 200, body: { items: list, total: list.length } };
     const found = list.find((c) => c.id === Number(match[2]));
-    if (!found) return { status: 404 }; // also for the contact of another account
     const sub = match[3] ?? '';
+    const note = /^\/conversations\/(\d+)$/.exec(sub);
+    // As the server does, the size of a corrected note is refused before looking for anything.
+    if (note && method === 'PUT' && String(body.text ?? '').length > 500) return refusedText('Confira os campos destacados.', 'Use até 500 caracteres.');
+    if (!found) return { status: 404 }; // also for the contact of another account
     if (!sub && method === 'GET') return { status: 200, body: found };
     if (!sub && method === 'PUT') {
       const { base: _, ...fields } = body;
@@ -145,7 +163,7 @@ export function fakeServer() {
       if (body.conversationId !== null && !removeNote(found.id, body.conversationId)) return { status: 404 };
       return { status: 200, body: followUp(Object.assign(found, { lastContact: body.lastContact, returnDate: body.returnDate })) };
     }
-    const note = /^\/conversations\/(\d+)$/.exec(sub);
+    if (note && method === 'PUT') return correctNote(notesOf(found.id).find((n) => n.id === Number(note[1])), body);
     if (note && method === 'DELETE') return { status: removeNote(found.id, Number(note[1])) ? 204 : 404 };
     if (sub === '/return' && method === 'PUT') return changeReturn(found, body, false);
     if (sub === '/return/undo' && method === 'POST') return changeReturn(found, body, true);
@@ -183,6 +201,9 @@ export function fakeServer() {
     /** A note that is already there, or written in another tab or device. */
     addNote,
     removeNote,
+    notesOf,
+    /** A note corrected in another tab or device. */
+    changeNote: (contactId: number, noteId: number, text: string) => { notesOf(contactId).find((n) => n.id === noteId)!.text = text; },
     /** A change made in another tab or device. */
     moveReturn: (id: number, returnDate: string | null) => {
       const found = Object.values(data).flatMap((d) => [...d.people, ...d.companies]).find((c) => c.id === id)!;

@@ -9,7 +9,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import dayjs from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
-import { ApiError } from '../api';
+import { ApiError, isContact } from '../api';
 import { formatDate } from '../formats';
 import { maybeStored, useActions, type ReturnRequest } from './actions';
 import { useFocusError } from './focusError';
@@ -66,7 +66,7 @@ export function ReturnDialog({ request, onClose }: Props) {
       let message = e instanceof Error ? e.message : 'Não foi possível salvar.';
       const fieldError = e instanceof ApiError ? e.fields.returnDate : undefined;
       // Changed somewhere else: nothing was stored. Choosing again now replaces what is there.
-      const current = e instanceof ApiError && e.status === 409 ? e.current : undefined;
+      const current = e instanceof ApiError && e.status === 409 && isContact(e.current) ? e.current : undefined;
       if (current) {
         message = `O retorno mudou em outra tela. ${current.returnDate ? `Agora é ${formatDate(current.returnDate)}.` : 'Agora não há retorno.'}`;
       }

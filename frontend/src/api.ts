@@ -44,6 +44,7 @@ export type Previous = { lastContact: string; returnDate: string | null };
 export type Logged = { contact: Contact; conversation: Conversation | null; previous: Previous };
 
 export type ReturnChange = { returnDate: string | null; shown: string | null };
+export type NoteCorrection = { text: string; shown: string };
 
 /** A contact under review in the import. Dates are dd/mm/yyyy. */
 export type ImportRow = {
@@ -53,9 +54,14 @@ export type ImportRow = {
 };
 export type RowReview = { errors: Record<string, string>; duplicate: string | null };
 
+/** The stored record that lost the change to another screen: a contact or a note, depending on the request. */
+type Current = Contact | Conversation;
+export const isContact = (current?: Current): current is Contact => !!current && 'nextContact' in current;
+export const isConversation = (current?: Current): current is Conversation => !!current && 'talkedOn' in current;
+
 export class ApiError extends Error {
-  /** "current" is the stored record, sent with the 409 of a change that lost to another screen. */
-  constructor(public status: number, message: string, public fields: Record<string, string> = {}, public current?: Contact) {
+  /** "current" is the stored record, sent with the 409. */
+  constructor(public status: number, message: string, public fields: Record<string, string> = {}, public current?: Current) {
     super(message);
   }
 }
@@ -166,6 +172,9 @@ export const api = {
   conversations: (kind: Kind, id: number, page: number) =>
     request<{ items: Conversation[]; total: number }>('GET', `/api/${kind}/${id}/conversations?page=${page}`),
   removeConversation: (kind: Kind, id: number, conversationId: number) => request<void>('DELETE', `/api/${kind}/${id}/conversations/${conversationId}`),
+  // Changes only the text of a note. "shown" is the text the screen had: if it is no longer that, 409.
+  correctConversation: (kind: Kind, id: number, conversationId: number, data: NoteCorrection) =>
+    request<Conversation>('PUT', `/api/${kind}/${id}/conversations/${conversationId}`, data),
   // Moves (or cancels, with null) the return without a talk. "shown" is what the screen had: if it is no longer that, 409.
   changeReturn: (kind: Kind, id: number, data: ReturnChange) => request<Contact>('PUT', `/api/${kind}/${id}/return`, data),
   undoReturn: (kind: Kind, id: number, data: ReturnChange) => request<Contact>('POST', `/api/${kind}/${id}/return/undo`, data),

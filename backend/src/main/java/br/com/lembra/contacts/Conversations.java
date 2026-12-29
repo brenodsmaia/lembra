@@ -1,5 +1,6 @@
 package br.com.lembra.contacts;
 
+import br.com.lembra.common.ConflictException;
 import br.com.lembra.common.NotFoundException;
 import br.com.lembra.common.PageResult;
 import br.com.lembra.common.RuleException;
@@ -16,7 +17,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * "Falei hoje" and the talk notes, the same for people and companies. The contact received must be the logged-in
- * broker's, and locked (lockedOfBroker) in log and undo, which run inside the caller's transaction.
+ * broker's, and locked (lockedOfBroker) in log, undo and correct, which run inside the caller's transaction.
  */
 @Service
 public class Conversations {
@@ -27,6 +28,9 @@ public class Conversations {
 
     /** The values to go back to, and the note to erase, if one was created. */
     public record Undo(Long conversationId, @NotNull(message = "Informe a data.") LocalDate lastContact, LocalDate returnDate) {}
+
+    /** "shown" is the text the screen was showing, exactly as received from the server. */
+    public record Correction(@Size(max = 500, message = "Use até 500 caracteres.") String text, String shown) {}
 
     public record Item(Long id, LocalDate talkedOn, String text) {}
 
@@ -64,10 +68,27 @@ public class Conversations {
                 owner.personId(), owner.companyId(), PageResult.request(page)), Conversations::item);
     }
 
+    /** Changes only the text of a note: the contact and the day of the talk stay as they are. */
+    public Item correct(Contact contact, Long conversationId, Correction request) {
+        Conversation conversation = of(contact, conversationId);
+        String text = Texts.blankToNull(request.text());
+        if (text == null)
+            throw new RuleException("text", "Escreva o que ficou combinado. Para tirar a anotação, use Apagar.");
+        if (!text.equals(conversation.getText())) { // equal is a repeated request, after a lost response
+            if (!conversation.getText().equals(request.shown())) throw new ConflictException(Map.of(), item(conversation));
+            conversation.correct(text);
+        }
+        return item(conversation);
+    }
+
     public void delete(Contact contact, Long conversationId) {
+        conversations.delete(of(contact, conversationId));
+    }
+
+    private Conversation of(Contact contact, Long conversationId) {
         ContactKey owner = contact.key();
-        conversations.delete(conversations.findByIdAndPersonIdAndCompanyId(conversationId, owner.personId(), owner.companyId())
-                .orElseThrow(NotFoundException::new));
+        return conversations.findByIdAndPersonIdAndCompanyId(conversationId, owner.personId(), owner.companyId())
+                .orElseThrow(NotFoundException::new);
     }
 
     /** The newest note of each of these contacts, in one query. Contacts without notes are not in the map. */

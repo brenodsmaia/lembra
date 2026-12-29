@@ -16,7 +16,7 @@ import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { api, ApiError, type Contact, type Status, type Kind } from '../api';
+import { api, ApiError, isContact, type Contact, type Status, type Kind } from '../api';
 import { CONTACT_KINDS, nameOf, planOf, STATUS_LABELS, type Values } from '../contacts';
 import { overdueText, formatDate, formatPhone } from '../formats';
 import { AliveContext, useActions, watchSheet, type OpenSheet } from './actions';
@@ -297,7 +297,7 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
             if (!sameAt(data, known, together(field))) Object.assign(unsure.current, pick(data, together(field)));
           }
         }
-        if (contact && e instanceof ApiError && e.status === 409 && e.current) {
+        if (contact && e instanceof ApiError && e.status === 409 && isContact(e.current)) {
           stored.current = toValues(kind, e.current);
           showConflict({ fields: Object.keys(fields), current: stored.current });
         } else if (!Object.keys(fields).length) setFormError(message);

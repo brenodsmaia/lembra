@@ -1,4 +1,5 @@
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
+import EditOutlined from '@mui/icons-material/EditOutlined';
 import EditNoteRounded from '@mui/icons-material/EditNoteRounded';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -10,10 +11,11 @@ import DialogTitle from '@mui/material/DialogTitle';
 import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, type Conversation, type Kind } from '../api';
 import { formatDate } from '../formats';
 import { useActions } from './actions';
+import { CorrectNoteDialog } from './CorrectNoteDialog';
 import { useLayer } from './layer';
 import { LoadError } from './LoadError';
 import { useToast } from './Toasts';
@@ -25,6 +27,17 @@ export function Conversations({ kind, id, onNote }: { kind: Kind; id: number; on
   const deleting = useLayer<Conversation>();
   const heading = useRef<HTMLHeadingElement>(null);
   const items = data?.pages.flatMap((p) => p.items) ?? [];
+  const correcting = useLayer<Conversation>();
+  // Closed (by any way, the Back button too) with the note gone: its pencil cannot take the focus back.
+  const corrected = useRef<number>(null);
+  useEffect(() => {
+    if (correcting.data) {
+      corrected.current = correcting.data.id;
+    } else if (corrected.current !== null) {
+      if (!items.some((c) => c.id === corrected.current)) heading.current?.focus();
+      corrected.current = null;
+    }
+  }, [correcting.data]);
   return (
     <Box component="section" aria-labelledby="conversations-title">
       <Stack direction="row" sx={{ flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 1 }}>
@@ -36,18 +49,22 @@ export function Conversations({ kind, id, onNote }: { kind: Kind; id: number; on
       {data && !items.length && <Typography color="textSecondary">Nenhuma conversa anotada ainda.</Typography>}
       <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none' }}>
         {items.map((c) => (
-          <Stack component="li" direction="row" key={c.id} sx={{ alignItems: 'flex-start', gap: 1, py: 1, borderTop: 1, borderColor: 'divider' }}>
-            <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Typography variant="subtitle2" component="p">{formatDate(c.talkedOn)}</Typography>
-              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{c.text}</Typography>
-            </Box>
-            <IconButton aria-label={`Apagar anotação de ${formatDate(c.talkedOn)}`} title="Apagar" onClick={() => deleting.show(c)} sx={{ width: 44, height: 44 }}>
-              <DeleteOutlineRounded />
-            </IconButton>
-          </Stack>
+          <Box component="li" key={c.id} sx={{ py: 1, borderTop: 1, borderColor: 'divider' }}>
+            <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+              <Typography variant="subtitle2" component="p" sx={{ flex: 1 }}>{formatDate(c.talkedOn)}</Typography>
+              <IconButton aria-label={`Corrigir anotação de ${formatDate(c.talkedOn)}`} title="Corrigir" onClick={() => correcting.show(c)} sx={{ width: 44, height: 44 }}>
+                <EditOutlined />
+              </IconButton>
+              <IconButton aria-label={`Apagar anotação de ${formatDate(c.talkedOn)}`} title="Apagar" onClick={() => deleting.show(c)} sx={{ width: 44, height: 44 }}>
+                <DeleteOutlineRounded />
+              </IconButton>
+            </Stack>
+            <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{c.text}</Typography>
+          </Box>
         ))}
       </Box>
       {hasNextPage && <Button fullWidth loading={isFetchingNextPage} onClick={() => void fetchNextPage()} sx={{ minHeight: 44 }}>Mostrar mais</Button>}
+      {correcting.data && <CorrectNoteDialog key={correcting.data.id} kind={kind} contactId={id} note={correcting.data} onClose={correcting.hide} />}
       {deleting.data && (
         <RemoveDialog kind={kind} contactId={id} conversationId={deleting.data.id} onClose={deleting.hide}
           onRemoved={() => { deleting.hide(); setTimeout(() => heading.current?.focus(), 300); }} />
