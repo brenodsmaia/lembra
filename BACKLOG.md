@@ -11,8 +11,8 @@ What is left to do, from highest to lowest priority in each block. When an item 
 - [ ] Ask the lawyer whether being the client of a health insurer is sensitive data, and whether Lembra needs a contract with each broker
 - [ ] Once online, check that the server matches the policy: region, disk encryption and the S3 expiry rule. Delete leftover copies of the data (`lembra_before_*` databases, `/root/*.dump`, the backup from before the English version)
 - [ ] Check the name Lembra at INPI (trademark office) and registro.br (domain registry)
-- [ ] **Next story.** Have every request, reading included, say which account the screen was opened for, and have the server confirm it, as the account deletion already does. In the same change, only an answer to the current login may ask to log in again (medium priority in the security review)
-- [ ] Before allowing sign-up without an invite code: set a maximum number of contacts per account and a limit on how fast an account can send requests, with a clear message when either is reached
+- [ ] **Next story.** Extend to every request the account check that the account deletion already has. In the same change, only an answer to the current login may ask to log in again
+- [ ] Before allowing sign-up without an invite code: review the usage limits per account (contacts and requests), with a clear message when one is reached
 
 ## Known problems
 
