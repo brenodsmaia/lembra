@@ -26,6 +26,8 @@ class Conversation {
         this.text = text;
     }
 
+    void correct(String text) { this.text = text; }
+
     ContactKey owner() { return new ContactKey(personId, companyId); }
 
     Long getId() { return id; }

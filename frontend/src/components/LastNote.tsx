@@ -8,11 +8,11 @@ import { formatDate } from '../formats';
 import { useConversations } from './useConversations';
 
 /** The newest note, on top of the contact sheet. Nothing at all if there is none. */
-export function LastNote({ kind, id }: { kind: Kind; id: number }) {
+export function LastNote({ kind, id, deleted }: { kind: Kind; id: number; deleted: boolean }) {
   const { data, error, isFetchNextPageError } = useConversations(kind, id);
   const note = data?.pages[0]?.items[0];
-  const failed = !!error && !isFetchNextPageError; // "Mostrar mais" failing says nothing about the newest note
-  if (data && !note && !failed) return null;
+  const failed = !!error && !isFetchNextPageError && !deleted; // "Mostrar mais" failing says nothing about the newest note
+  if (!note && !failed && (data || error)) return null;
   return (
     <Box component="section" aria-labelledby="last-note-title" sx={{ bgcolor: 'background.default', borderRadius: 1, px: 1.5, py: 1 }}>
       <Typography id="last-note-title" variant="subtitle2" component="h3" color="textSecondary">Última anotação</Typography>
@@ -20,7 +20,7 @@ export function LastNote({ kind, id }: { kind: Kind; id: number }) {
       {failed && (
         <Typography role="status" variant="body2" color="error">A última anotação não carregou. Tente de novo em Conversas, no fim da ficha.</Typography>
       )}
-      {!data && !failed && <Typography role="status" variant="body2" color="textSecondary">Carregando a última anotação...</Typography>}
+      {!data && !error && <Typography role="status" variant="body2" color="textSecondary">Carregando a última anotação...</Typography>}
     </Box>
   );
 }

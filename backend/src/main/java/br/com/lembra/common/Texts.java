@@ -3,8 +3,17 @@ package br.com.lembra.common;
 public final class Texts {
     private Texts() {}
 
+    /**
+     * For required texts saved trimmed, with @Pattern: something must be left after trim(). @NotBlank alone accepts
+     * some control characters, such as U+0000, which trim() drops.
+     */
+    public static final String LEFT_AFTER_TRIM = "(?s).*[^\\x00-\\x20].*";
+
+    /** Trimming also drops control characters, which are not blank: a text of only those is empty too. */
     public static String blankToNull(String text) {
-        return text == null || text.isBlank() ? null : text.trim();
+        if (text == null || text.isBlank()) return null;
+        String trimmed = text.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     /** Stores phones as digits only. */

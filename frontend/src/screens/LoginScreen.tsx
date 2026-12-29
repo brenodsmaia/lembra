@@ -19,11 +19,14 @@ if (linkCode) window.history.replaceState(null, '', window.location.pathname + w
 window.addEventListener('hashchange', () => { if (window.location.hash.startsWith('#convite=')) window.location.reload(); });
 
 /**
- * With "me", the session expired and the user only has to confirm the password.
+ * With "me", the session expired and the user only has to confirm the password. "withoutScreens" then closes what is
+ * underneath while another account takes over.
  * With "notice", even empty, someone has just left an account in this tab.
  * With "intro", the login is a step of something else, and this text says why.
  */
-export function LoginScreen({ me, notice, intro }: { me?: Broker; notice?: string; intro?: string }) {
+export function LoginScreen({ me, notice, intro, withoutScreens }: {
+  me?: Broker; notice?: string; intro?: string; withoutScreens?: (swap: () => void) => void;
+}) {
   const { pathname, search, state } = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -55,11 +58,18 @@ export function LoginScreen({ me, notice, intro }: { me?: Broker; notice?: strin
         : api.login({ email: v.email, password: v.password }));
       linkCode = '';
       const otherQueries = { predicate: (q: Query) => q.queryKey[0] !== 'me' };
-      if (broker.id !== me?.id) queryClient.removeQueries(otherQueries); // nothing from the previous user stays in memory
-      // The open screen, such as the deletion step, was of the other account. The email link stays: it may belong to this one.
-      if (me && broker.id !== me.id && pathname !== '/confirmar-email') navigate('/', { replace: true });
-      queryClient.setQueryData(['me'], broker);
-      void queryClient.invalidateQueries(otherQueries);
+      const enter = () => {
+        if (broker.id !== me?.id) queryClient.removeQueries(otherQueries); // nothing from the previous user stays in memory
+        // The open screen, such as the deletion step, was of the other account. The email link stays: it may belong to this one.
+        if (me && broker.id !== me.id && pathname !== '/confirmar-email') navigate('/', { replace: true });
+        queryClient.setQueryData(['me'], broker);
+        void queryClient.invalidateQueries(otherQueries);
+      };
+      if (me && broker.id !== me.id) {
+        // First: closing, the screens must already see another account, to mark their own as gone for good.
+        queryClient.setQueryData(['me'], broker);
+        withoutScreens!(enter);
+      } else enter();
     } catch (error) {
       const fields = error instanceof ApiError ? error.fields : {};
       setErrors(fields);

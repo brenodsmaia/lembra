@@ -42,7 +42,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** "Falei hoje", the agreed return and the talk notes, for people and companies. */
-@SpringBootTest
+@SpringBootTest(properties = "lembra.sign-up.attempts-per-address=100") // one account or two per test, all from the same address
 @AutoConfigureMockMvc
 @Testcontainers
 @ExtendWith(OutputCaptureExtension.class)
@@ -141,6 +141,22 @@ class ConversationTest {
             send(post(talks), me, "{'text':'  Ligar no RH  '}").andExpect(jsonPath("$.conversation.text").value("Ligar no RH"))
                     .andExpect(jsonPath("$.contact.returnDate").isEmpty());
             send(post(talks), me, talk("ã".repeat(500), null)).andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void aNoteOfOnlyControlCharactersIsNoNote() throws Exception {
+        Cookie me = signUp("controle@teste.local");
+        for (Kind kind : KINDS) {
+            long id = create(me, kind, today.minusDays(9));
+            String talks = kind.url() + "/" + id + "/conversations";
+            for (String text : new String[] {"\\u0001", "\\u0000", " \\u0001\\u001f \\u0000 "}) {
+                send(post(talks), me, "{'text':'" + text + "','returnDate':'" + today.plusDays(3) + "'}").andExpect(status().isOk())
+                        .andExpect(jsonPath("$.conversation").isEmpty())
+                        .andExpect(jsonPath("$.contact.lastContact").value(today.toString()))
+                        .andExpect(jsonPath("$.contact.returnDate").value(today.plusDays(3).toString()));
+                assertThat(notes(kind, id)).isZero();
+            }
         }
     }
 
@@ -377,6 +393,166 @@ class ConversationTest {
     }
 
     @Test
+    void correctingAnOldNoteChangesOnlyItsText() throws Exception {
+        Cookie me = signUp("corrige@teste.local");
+        for (Kind kind : KINDS) {
+            LocalDate agreed = today.plusDays(3);
+            long id = create(me, kind, today.minusDays(9));
+            String url = kind.url() + "/" + id, talks = url + "/conversations", mine = "$.tasks[?(@.title=='" + kind.title() + "')]";
+            long oldest = note(kind, id, today.minusDays(40), "Primeira"), old = note(kind, id, today.minusDays(20), "Segunda"),
+                    newest = note(kind, id, today.minusDays(9), "Terceira");
+            setReturn(kind, id, agreed);
+            String row = row(kind.table(), id), others = row("conversation", oldest) + row("conversation", newest),
+                    contact = body(mvc.perform(get(url).cookie(me))), month = body(schedule(me, today, today.plusDays(40)));
+
+            send(put(talks + "/" + old), me, correction("Enviar a tabela", "Segunda")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(old)).andExpect(jsonPath("$.talkedOn").value(today.minusDays(20).toString()))
+                    .andExpect(jsonPath("$.text").value("Enviar a tabela"));
+
+            assertThat(row(kind.table(), id)).isEqualTo(row);
+            assertThat(row("conversation", oldest) + row("conversation", newest)).isEqualTo(others);
+            assertThat(body(mvc.perform(get(url).cookie(me)))).isEqualTo(contact);
+            assertThat(body(schedule(me, today, today.plusDays(40)))).isEqualTo(month);
+            mvc.perform(get(talks).cookie(me)).andExpect(jsonPath("$.total").value(3))
+                    .andExpect(jsonPath("$.items[*].id", contains((int) newest, (int) old, (int) oldest)))
+                    .andExpect(jsonPath("$.items[*].text", contains("Terceira", "Enviar a tabela", "Primeira")));
+            schedule(me, agreed, agreed).andExpect(jsonPath(mine + ".lastConversation.text", contains("Terceira")));
+
+            // The newest one also shows its new text in the schedule
+            send(put(talks + "/" + newest), me, correction("Ligar no RH", "Terceira")).andExpect(status().isOk());
+            schedule(me, agreed, agreed).andExpect(jsonPath(mine + ".lastConversation.text", contains("Ligar no RH")))
+                    .andExpect(jsonPath(mine + ".lastConversation.talkedOn", contains(today.minusDays(9).toString())));
+            assertThat(row(kind.table(), id)).isEqualTo(row);
+            send(delete(url), me, "{}").andExpect(status().isNoContent());
+        }
+    }
+
+    @Test
+    void theCorrectedTextIsChecked() throws Exception {
+        Cookie me = signUp("corrige-regras@teste.local");
+        String empty = "Escreva o que ficou combinado. Para tirar a anotação, use Apagar.";
+        for (Kind kind : KINDS) {
+            long id = create(me, kind, today);
+            long note = note(kind, id, today, "Antes");
+            String url = kind.url() + "/" + id + "/conversations/" + note, row = row("conversation", note);
+            for (String sent : new String[] {correction("", "Antes"), correction("   \\n ", "Antes"), correction(null, "Antes"),
+                    "{'shown':'Antes'}", "{}", correction("", "outro texto"), correction("\\u0000", "Antes"),
+                    correction("\\u0001", "Antes"), correction(" \\u0001\\u001f \\u0000 ", "Antes")})
+                send(put(url), me, sent).andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(empty))
+                        .andExpect(jsonPath("$.fields.text").value(empty));
+            // The size counts the spaces of the ends, as when noting
+            for (String sent : new String[] {correction("x".repeat(501), "Antes"), correction(" " + "x".repeat(500), "Antes")})
+                send(put(url), me, sent).andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.message").value("Confira os campos destacados."))
+                        .andExpect(jsonPath("$.fields.text").value("Use até 500 caracteres."));
+            for (String sent : new String[] {"{'text':", ""})
+                send(put(url), me, sent).andExpect(status().isBadRequest()).andExpect(jsonPath("$.fields").isEmpty())
+                        .andExpect(jsonPath("$.message").value("Não entendi os dados enviados. Confira e tente de novo."));
+            assertThat(row("conversation", note)).isEqualTo(row);
+
+            send(put(url), me, correction("  \\n Depois  \\n ", "Antes")).andExpect(status().isOk()).andExpect(jsonPath("$.text").value("Depois"));
+            send(put(url), me, correction("ã".repeat(500), "Depois")).andExpect(status().isOk()).andExpect(jsonPath("$.text").value("ã".repeat(500)));
+        }
+    }
+
+    @Test
+    void aRepeatedCorrectionSucceedsAndAStaleOneChangesNothing() throws Exception {
+        Cookie me = signUp("corrige-outra-tela@teste.local");
+        for (Kind kind : KINDS) {
+            long id = create(me, kind, today);
+            long note = note(kind, id, today.minusDays(2), "Antes");
+            String url = kind.url() + "/" + id + "/conversations/" + note;
+            send(put(url), me, correction("Depois", "Antes")).andExpect(status().isOk());
+            String row = row("conversation", note);
+
+            // The response was lost and the same text is sent again, whatever "shown" is; nothing is written
+            for (String sent : new String[] {correction("Depois", "Antes"), correction(" Depois ", null), "{'text':'Depois'}"})
+                send(put(url), me, sent).andExpect(status().isOk()).andExpect(jsonPath("$.text").value("Depois"));
+            for (String sent : new String[] {correction("Outro", "Antes"), correction("Outro", null), "{'text':'Outro'}",
+                    correction("Outro", "Depois "), correction("Antes", "Antes")})
+                send(put(url), me, sent).andExpect(status().isConflict())
+                        .andExpect(jsonPath("$.message").value("Este cadastro foi alterado em outra tela."))
+                        .andExpect(jsonPath("$.fields").isEmpty())
+                        .andExpect(jsonPath("$.current.id").value(note))
+                        .andExpect(jsonPath("$.current.talkedOn").value(today.minusDays(2).toString()))
+                        .andExpect(jsonPath("$.current.text").value("Depois"));
+            assertThat(row("conversation", note)).isEqualTo(row);
+        }
+    }
+
+    @Test
+    void aCorrectionIsUndoneUnlessTheNoteChangedAgainOrIsGone() throws Exception {
+        Cookie me = signUp("desfaz-correcao@teste.local");
+        for (Kind kind : KINDS) {
+            long id = create(me, kind, today.minusDays(9));
+            long note = note(kind, id, today.minusDays(9), "Antes");
+            String url = kind.url() + "/" + id + "/conversations/" + note, row = row(kind.table(), id), stored = row("conversation", note);
+
+            send(put(url), me, correction("Depois", "Antes")).andExpect(status().isOk());
+            send(put(url), me, correction("Antes", "Depois")).andExpect(status().isOk()).andExpect(jsonPath("$.text").value("Antes"))
+                    .andExpect(jsonPath("$.talkedOn").value(today.minusDays(9).toString()));
+            assertThat(row(kind.table(), id)).isEqualTo(row);
+            mvc.perform(get(kind.url() + "/" + id + "/conversations").cookie(me)).andExpect(jsonPath("$.total").value(1));
+            assertThat(sql.sql("select to_jsonb(c)::text from conversation c where id = ?").param(note).query(String.class).single())
+                    .isEqualTo(stored.substring(stored.indexOf('{')));
+
+            send(put(url), me, correction("Depois", "Antes")).andExpect(status().isOk());
+            send(put(url), me, correction("Mudou de novo", "Depois")).andExpect(status().isOk());
+            send(put(url), me, correction("Antes", "Depois")).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.current.text").value("Mudou de novo"));
+
+            send(delete(url), me, "{}").andExpect(status().isNoContent());
+            send(put(url), me, correction("Antes", "Depois")).andExpect(status().isNotFound()).andExpect(content().string(""));
+            assertThat(notes(kind, id)).isZero();
+        }
+    }
+
+    @Test
+    void simultaneousCorrectionsCountOneAfterTheOther() throws Exception {
+        Cookie me = signUp("corrige-juntos@teste.local");
+        for (Kind kind : KINDS) {
+            long id = create(me, kind, today);
+            long note = note(kind, id, today, "Antes");
+            String url = kind.url() + "/" + id + "/conversations/" + note;
+            // Holding the note, not the contact: without the lock on the contact, both would read the old text and write
+            List<Integer> statuses = together("conversation", note,
+                    () -> send(put(url), me, correction("Primeiro", "Antes")),
+                    () -> send(put(url), me, correction("Segundo", "Antes")));
+            assertThat(statuses).containsExactlyInAnyOrder(200, 409);
+            mvc.perform(get(kind.url() + "/" + id + "/conversations").cookie(me))
+                    .andExpect(jsonPath("$.items[0].text").value(statuses.get(0) == 200 ? "Primeiro" : "Segundo"));
+        }
+    }
+
+    @Test
+    void nobodyCorrectsAnotherContactsNote() throws Exception {
+        Cookie ana = signUp("dona-nota@teste.local"), rui = signUp("intruso-nota@teste.local");
+        for (Kind kind : KINDS) {
+            Kind otherKind = KINDS.get(1 - KINDS.indexOf(kind));
+            long id = create(ana, kind, today), second = create(ana, kind, today), ofOtherKind = create(ana, otherKind, today),
+                    intruder = create(rui, kind, today);
+            long note = note(kind, id, today, "Antes");
+            String mine = kind.url() + "/" + id + "/conversations/" + note, row = row("conversation", note);
+            record Attempt(Cookie who, String url) {}
+            var attempts = List.of(new Attempt(rui, mine),
+                    new Attempt(rui, kind.url() + "/" + intruder + "/conversations/" + note),
+                    new Attempt(ana, kind.url() + "/" + second + "/conversations/" + note),
+                    new Attempt(ana, otherKind.url() + "/" + ofOtherKind + "/conversations/" + note),
+                    new Attempt(ana, kind.url() + "/" + id + "/conversations/999999999"),
+                    new Attempt(ana, kind.url() + "/999999999/conversations/" + note));
+            // Right, repeated, stale or empty, the answer never tells anything about the note
+            for (Attempt attempt : attempts)
+                for (String sent : new String[] {correction("Depois", "Antes"), correction("Antes", null), correction("Depois", "x"), "{}"})
+                    send(put(attempt.url()), attempt.who(), sent).andExpect(status().isNotFound()).andExpect(content().string(""));
+            // Login and CSRF are required
+            send(put(mine), null, correction("Depois", "Antes")).andExpect(status().isUnauthorized());
+            mvc.perform(put(mine).cookie(ana).contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"Depois\",\"shown\":\"Antes\"}"))
+                    .andExpect(status().isForbidden());
+            assertThat(row("conversation", note)).isEqualTo(row);
+        }
+    }
+
+    @Test
     void conversationsArePagedNewestFirstAndDeletedOneByOne() throws Exception {
         Cookie me = signUp("conversas@teste.local");
         for (Kind kind : KINDS) {
@@ -493,7 +669,20 @@ class ConversationTest {
                 "{'text':'texto-secreto\\u0000.'}"}; // refused by the database itself
             for (String sent : refused)
                 assertThat(body(send(post(talks), me, sent).andExpect(status().isBadRequest()))).doesNotContain("texto-secreto");
-            send(post(talks), me, talk("texto-secreto", null)).andExpect(status().isOk());
+            String note = talks + "/" + read(send(post(talks), me, talk("texto-secreto", null)).andExpect(status().isOk()), "$.conversation.id");
+            for (String sent : new String[] {
+                    correction("texto-secreto-novo " + "x".repeat(500), "texto-secreto"),
+                    "{'text':texto-secreto-novo}",
+                    "{'text':'texto-secreto-novo','shown':{'a':'texto-secreto'}}"})
+                assertThat(body(send(put(note), me, sent).andExpect(status().isBadRequest()))).doesNotContain("texto-secreto");
+            // Refused by the database itself, when the change is written at the end of the transaction
+            assertThat(body(send(put(note), me, correction("texto-secreto-novo\\u0000.", "texto-secreto")).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Não foi possível usar estes dados. Confira e tente de novo."))
+                    .andExpect(jsonPath("$.fields").isEmpty()))).doesNotContain("texto-secreto");
+            // Only "current" carries a text, the stored one
+            String conflict = body(send(put(note), me, correction("texto-secreto-novo", "texto-secreto-velho")).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.current.text").value("texto-secreto")));
+            assertThat(conflict).containsOnlyOnce("texto-secreto");
             schedule(me, today.plusMonths(2), today.plusMonths(2));
             assertThat(notes(kind, id)).isEqualTo(1);
         }
@@ -541,16 +730,32 @@ class ConversationTest {
                 .params(id, day, count).update();
     }
 
+    private long note(Kind kind, long id, LocalDate day, String text) {
+        return sql.sql("insert into conversation (" + kind.table() + "_id, talked_on, text) values (?, ?, ?) returning id")
+                .params(id, day, text).query(Long.class).single();
+    }
+
+    /** The whole row and the transaction that wrote it: equal only if it was not written again. */
+    private String row(String table, long id) {
+        return sql.sql("select xmin::text || to_jsonb(t)::text from " + table + " t where id = ?").param(id).query(String.class).single();
+    }
+
     private int notes(Kind kind, long id) {
         return sql.sql("select count(*) from conversation where " + kind.table() + "_id = ?").param(id).query(Integer.class).single();
     }
 
-    /** Holds the contact until every request is waiting for it, and gives their statuses in the order received. */
+    /** Holds the contact until every request is waiting, and gives their statuses in the order received. */
     @SafeVarargs
     private List<Integer> together(Kind kind, long id, Callable<ResultActions>... requests) throws Exception {
+        return together(kind.table(), id, requests);
+    }
+
+    /** The same, holding any row. */
+    @SafeVarargs
+    private List<Integer> together(String table, long id, Callable<ResultActions>... requests) throws Exception {
         List<CompletableFuture<Integer>> responses = new ArrayList<>();
         transaction.executeWithoutResult(t -> {
-            sql.sql("select id from " + kind.table() + " where id = ? for update").param(id).query(Long.class).single();
+            sql.sql("select id from " + table + " where id = ? for update").param(id).query(Long.class).single();
             for (var request : requests) {
                 var response = new CompletableFuture<Integer>();
                 responses.add(response);
@@ -615,6 +820,10 @@ class ConversationTest {
 
     private static String undo(String conversationId, LocalDate lastContact, LocalDate returnDate) {
         return "{'conversationId':" + conversationId + ",'lastContact':" + quoted(lastContact) + ",'returnDate':" + quoted(returnDate) + "}";
+    }
+
+    private static String correction(String text, String shown) {
+        return "{'text':" + quoted(text) + ",'shown':" + quoted(shown) + "}";
     }
 
     private static String change(LocalDate returnDate, LocalDate shown) {

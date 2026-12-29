@@ -184,6 +184,7 @@ class RealServerTest {
                 records.add(url);
                 assertEmpty404(send("GET", kind[0] + "/999999", ""));
                 assertEmpty404(delete(url + "/conversations/999999"));
+                assertEmpty404(put(url + "/conversations/999999", "{\"text\":\"Outra\",\"shown\":\"Nota\"}"));
                 records.add(url + "/conversations/" + note);
             }
 
@@ -193,12 +194,19 @@ class RealServerTest {
             for (String url : records) {
                 if (!url.contains("/conversations")) assertEmpty404(send("GET", url, ""));
                 assertEmpty404(delete(url));
+                if (url.contains("/conversations")) assertEmpty404(put(url, "{\"text\":\"Outra\",\"shown\":\"Nota\"}"));
             }
         }
     }
 
     private String delete(String path) throws Exception {
         return send("DELETE", path, "X-XSRF-TOKEN: " + csrf() + "\r\nContent-Type: application/json\r\n");
+    }
+
+    /** The body goes after the blank line that ends the headers. */
+    private String put(String path, String json) throws Exception {
+        return send("PUT", path, "X-XSRF-TOKEN: " + csrf() + "\r\nContent-Type: application/json\r\nContent-Length: "
+                + json.getBytes(StandardCharsets.UTF_8).length + "\r\n\r\n" + json);
     }
 
     private String postForBody(HttpClient http, String path, String json) throws Exception {

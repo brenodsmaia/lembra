@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { createContext, useContext } from 'react';
-import { api, ApiError, type Contact, type Kind, type Previous, type ReturnChange } from '../api';
+import { api, ApiError, isContact, type Contact, type Kind, type NoteCorrection, type Previous, type ReturnChange } from '../api';
 import { formatDate, overdueText } from '../formats';
 import { useToast } from './Toasts';
 
@@ -16,6 +16,9 @@ export const maybeStored = (e: unknown) => !(e instanceof ApiError) || e.status 
 export type ReturnRequest = { kind: Kind; id: number; name: string; returnDate: string | null };
 /** Opens that dialog, which also lives in the app shell. Call it from a tap. */
 export const ReturnContext = createContext<(request: ReturnRequest) => void>(() => {});
+
+/** Which note is being corrected. */
+export type NoteTarget = { kind: Kind; id: number; conversationId: number };
 
 /** What the "Anotar conversa" dialog is opened with. */
 export type NoteRequest = {
@@ -156,7 +159,7 @@ export function useActions() {
     try {
       contact = await api.changeReturn(kind, id, { returnDate, shown });
     } catch (e) {
-      if (e instanceof ApiError && e.current) keep(kind, e.current);
+      if (e instanceof ApiError && isContact(e.current)) keep(kind, e.current);
       void reload(); // it may have been stored, or changed elsewhere; not awaited: offline, it only ends with the connection
       throw e;
     }
@@ -173,9 +176,40 @@ export function useActions() {
       keep(kind, await api.undoReturn(kind, id, change));
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
-        if (e.current) keep(kind, e.current);
+        if (isContact(e.current)) keep(kind, e.current);
         showToast(`O retorno de ${shorten(name)} mudou em outra tela e foi mantido.`);
       } else showToast(messageOf(e), () => void undoReturn(kind, id, name, change)); // the previous return exists only here
+      void reload();
+      return;
+    }
+    await reload();
+  }
+
+  // Correcting a note does not change the contact: nothing to keep, and the form of an open sheet is left alone.
+
+  /** Changes the text of a note. "shown" is what the screen had, which "Desfazer" gives back. Throws if it fails. */
+  async function correctNote(target: NoteTarget, { text, shown }: NoteCorrection) {
+    if (!alive()) throw new Error('Não foi possível salvar.'); // not shown: the screens of this account are gone
+    let note;
+    try {
+      note = await api.correctConversation(target.kind, target.id, target.conversationId, { text, shown });
+    } catch (e) {
+      void reload(); // it may have been stored, changed or erased elsewhere; not awaited, as in changeReturn
+      throw e;
+    }
+    showToast('Anotação corrigida.', () => void undoCorrection(target, { text: shown, shown: note.text }));
+    void reload();
+  }
+
+  async function undoCorrection(target: NoteTarget, change: NoteCorrection) {
+    if (!alive()) return;
+    try {
+      await api.correctConversation(target.kind, target.id, target.conversationId, change);
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0;
+      if (status === 409) showToast('A anotação mudou de novo e foi mantida como está.');
+      else if (status === 404) showToast('Esta anotação já foi apagada.');
+      else showToast(messageOf(e), () => void undoCorrection(target, change)); // the previous text exists only here
       void reload();
       return;
     }
@@ -186,5 +220,5 @@ export function useActions() {
     await api.congratulate(kind, id);
     showToast(`${shorten(name)}: parabéns registrado.`, () => run(() => api.undoCongratulations(kind, id)));
   });
-  return { run, reload, talkedToday, saveNote, offerNote, openNote, openReturn, changeReturn, congratulate, shorten };
+  return { run, reload, talkedToday, saveNote, offerNote, openNote, openReturn, changeReturn, correctNote, congratulate, shorten };
 }

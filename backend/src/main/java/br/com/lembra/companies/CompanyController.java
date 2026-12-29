@@ -123,6 +123,12 @@ class CompanyController {
         return conversations.page(companies.ofBroker(id, me.id()), page);
     }
 
+    @PutMapping("/{id}/conversations/{conversationId}")
+    Conversations.Item correctTalk(@AuthenticationPrincipal LoggedInBroker me, @PathVariable Long id, @PathVariable Long conversationId,
+            @Valid @RequestBody Conversations.Correction request) {
+        return conversations.correct(companies.lockedOfBroker(id, me.id()), conversationId, request);
+    }
+
     @DeleteMapping("/{id}/conversations/{conversationId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void deleteTalk(@AuthenticationPrincipal LoggedInBroker me, @PathVariable Long id, @PathVariable Long conversationId) {
