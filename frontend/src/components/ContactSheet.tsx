@@ -114,27 +114,34 @@ function toValues(kind: Kind, contact: Contact | null): Values {
 /** Status and plan date are one value: they are compared, updated and chosen together. */
 const together = (field: string) => (field === 'status' ? ['status', 'planDate'] : [field]);
 const pick = (v: Values, keys: string[]): Values => Object.fromEntries(keys.map((k) => [k, v[k]]));
-/** Compares as the server does: a lead has no plan date, even if the screen still remembers one. */
+/** Each value of the form once: the plan date goes with the status. */
+const fieldsOf = (v: Values) => Object.keys(v).filter((k) => k !== 'planDate');
+/** A lead comes back without a plan date; the screen keeps it in case the user switches back. */
+const shownFrom = (answer: Values, field: string) => pick(answer, field === 'status' && answer.status === 'LEAD' ? ['status'] : together(field));
+/** Compares as the server does: spaces at the ends do not count, and a lead has no plan date, even if the screen still remembers one. */
 function sameAt(a: Values, b: Values, keys = Object.keys(a)) {
-  const value = (v: Values, k: string) => (k === 'planDate' && v.status === 'LEAD' ? null : v[k]);
+  const value = (v: Values, k: string) => (k === 'planDate' && v.status === 'LEAD' ? null : v[k]?.trim());
   return keys.every((k) => value(a, k) === value(b, k));
 }
 
 /**
  * After an existing contact is saved: what goes on screen, what the next save compares with
  * and what "Desfazer mudanças" must now return to.
+ * "editing" has the date fields in use: what is typed there has not reached "screen" yet.
  */
-function afterSave(screen: Values, sent: Values, sentBase: Values, answer: Values) {
-  const next = { screen: { ...screen }, base: { ...answer }, undo: {} as Values };
-  for (const field of Object.keys(answer)) {
-    if (field === 'planDate') continue; // goes with the status
+function afterSave(screen: Values, sent: Values, sentBase: Values, answer: Values, editing: Set<string>) {
+  const next = { screen: { ...screen }, base: { ...answer }, undo: {} as Values, shown: [] as string[], held: [] as string[] };
+  for (const field of fieldsOf(answer)) {
     const keys = together(field);
-    if (sameAt(screen, sent, keys)) {
-      // A lead comes back without a plan date; the screen keeps it in case the user switches back.
-      Object.assign(next.screen, pick(answer, field === 'status' && answer.status === 'LEAD' ? ['status'] : keys));
+    const busy = keys.some((k) => editing.has(k));
+    if (!busy && sameAt(screen, sent, keys)) {
+      // Text that only differs by spaces stays as it is: the user may be between two words.
+      for (const [k, value] of Object.entries(shownFrom(answer, field))) if (value?.trim() !== screen[k]?.trim()) next.screen[k] = value;
+      next.shown.push(field);
     } else {
-      // Changed while saving: the user has not seen the answer, so the next save must still compare with what was sent.
+      // Changed or being edited while saving: the user has not seen the answer, so the next save must still compare with what was sent.
       Object.assign(next.base, pick(sent, keys));
+      if (busy) next.held.push(field);
     }
     // Came from somewhere else, so undoing must not bring the old value back.
     if (sameAt(sent, sentBase, keys) && !sameAt(answer, sentBase, keys)) Object.assign(next.undo, pick(answer, keys));
@@ -157,6 +164,10 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
   const latest = useRef(initial); // always the newest value, even before the screen redraws
   // What the form loaded or saved last. Not the "contact" prop: it reloads by itself and would hide a conflict.
   const base = useRef(initial);
+  const unsure = useRef<Values>({}); // sent without a conclusive answer: the server may have stored it
+  const stored = useRef(initial); // what the server answered last
+  const editing = useRef(new Set<string>()); // date fields in use
+  const held = useRef(new Set<string>()); // fields whose answer waits for the date edit to end
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const pending = useRef<Conflict | null>(null); // same as "conflict", read by saves already in the queue
   const conflictRef = useRef<HTMLDivElement>(null);
@@ -175,7 +186,7 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
   const deleting = useLayer<true>();
   const formRef = useRef<HTMLFormElement>(null);
   const focusError = useFocusError(formRef);
-  const changed = () => !sameAt(latest.current, base.current);
+  const changed = () => !sameAt(latest.current, baseFor(latest.current));
   const unsaved = !contact && !done && !sameAt(v, base.current);
   const confirming = (saveState !== 'saving' || slow) && !loggedOut && (contact ? asking && !left : unsaved && (asking || left));
   const today = dayjs().format('YYYY-MM-DD');
@@ -191,6 +202,19 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
     const previous = latest.current;
     const follows = !contact && previous.lastContact === suggestedLastContact(previous);
     update({ ...changes, ...(follows && { lastContact: suggestedLastContact({ ...previous, ...changes }) }) });
+  }
+
+  /**
+   * What the next save compares with. A value put back to what it was, after a save that may have reached
+   * the server, compares with what was sent then: otherwise it would not be sent again.
+   */
+  function baseFor(screen: Values) {
+    let next = base.current;
+    for (const field of fieldsOf(unsure.current)) {
+      const keys = together(field);
+      if (sameAt(screen, base.current, keys)) next = { ...next, ...pick(unsure.current, keys) };
+    }
+    return next;
   }
 
   function showConflict(next: Conflict | null) {
@@ -214,7 +238,8 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
         return false;
       }
       const data = latest.current;
-      const sentBase = base.current;
+      const known = base.current;
+      const sentBase = baseFor(data);
       if (contact && !force && sameAt(data, sentBase)) {
         setSaveState((e) => (e === 'error' ? 'saved' : e)); // back to the value that was already saved
         setFormError('');
@@ -225,7 +250,11 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
       try {
         const answer = await api.save(kind, contact?.id ?? null, data, contact ? sentBase : undefined);
         if (contact) {
-          const next = afterSave(latest.current, data, sentBase, toValues(kind, answer));
+          stored.current = toValues(kind, answer);
+          unsure.current = {};
+          const next = afterSave(latest.current, data, sentBase, stored.current, editing.current);
+          for (const field of next.shown) held.current.delete(field);
+          for (const field of next.held) held.current.add(field);
           base.current = next.base;
           latest.current = next.screen;
           setV(next.screen);
@@ -241,8 +270,16 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
         const fields = e instanceof ApiError ? e.fields : {};
         const message = e instanceof Error ? e.message : 'Não foi possível salvar.';
         setErrors(fields);
-        if (contact && e instanceof ApiError && e.status === 409 && e.current) showConflict({ fields: Object.keys(fields), current: toValues(kind, e.current) });
-        else if (!Object.keys(fields).length) setFormError(message);
+        // No answer, or a failure of the server or of the way to it: it may have stored what was sent.
+        if (contact && (!(e instanceof ApiError) || e.status === 0 || e.status >= 500)) {
+          for (const field of fieldsOf(data)) {
+            if (!sameAt(data, known, together(field))) Object.assign(unsure.current, pick(data, together(field)));
+          }
+        }
+        if (contact && e instanceof ApiError && e.status === 409 && e.current) {
+          stored.current = toValues(kind, e.current);
+          showConflict({ fields: Object.keys(fields), current: stored.current });
+        } else if (!Object.keys(fields).length) setFormError(message);
         setSaveState('error');
         if (!mounted.current) warnNotSaved(Object.values(fields)[0] ?? message);
         return false;
@@ -256,15 +293,36 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
   function choose(keepTyped: boolean) {
     const open = pending.current;
     if (!open) return;
-    const stored = pick(open.current, open.fields.flatMap(together));
-    base.current = { ...base.current, ...stored };
-    setInitial((i) => ({ ...i, ...stored }));
-    if (!keepTyped) update(stored);
+    const keys = open.fields.flatMap(together);
+    const chosen = pick(open.current, keys);
+    base.current = { ...base.current, ...chosen };
+    for (const k of keys) delete unsure.current[k]; // the server has just said what it holds
+    setInitial((i) => ({ ...i, ...chosen }));
+    if (!keepTyped) update(chosen);
     setErrors({});
     showConflict(null);
     statusRef.current?.focus(); // the button that had the focus is about to disappear
     void save(true);
   }
+
+  /**
+   * While a date is being edited, what came from somewhere else is not put on screen: it would erase the typing.
+   * After the edit, shows it if the user changed nothing. Otherwise the next save compares and asks.
+   */
+  function editDate(dateField: string, inUse: boolean) {
+    if (inUse) return void editing.current.add(dateField);
+    if (!editing.current.delete(dateField)) return;
+    queue.current = queue.current.then(() => { // after the saves on their way
+      const field = dateField === 'planDate' ? 'status' : dateField;
+      const keys = together(field);
+      if (editing.current.has(dateField) || !held.current.has(field)) return;
+      if (!sameAt(latest.current, baseFor(latest.current), keys)) return;
+      held.current.delete(field);
+      base.current = { ...base.current, ...pick(stored.current, keys) };
+      update(shownFrom(stored.current, field));
+    });
+  }
+
   // The dialog takes the focus from the field: saving then would hide the dialog, bring the focus back and start over.
   const autoSave = () => { if (contact && !confirming && !done) void save(); };
 
@@ -331,6 +389,7 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
   const dateField = (field: 'planDate' | 'lastContact', label: string, hint?: string) => (
     <DateField
       value={v[field]} label={label} description={label.toLowerCase()} error={errors[field]} hint={hint}
+      onEditing={(inUse) => editDate(field, inUse)}
       onChange={async (iso) => {
         if (field === 'planDate') updateTracking({ planDate: iso });
         else update({ lastContact: iso });

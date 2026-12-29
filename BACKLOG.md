@@ -11,6 +11,7 @@ What is left to do, from highest to lowest priority in each block. When an item 
 - [ ] Ask the lawyer whether being the client of a health insurer is sensitive data, and whether Lembra needs a contract with each broker
 - [ ] Once online, check that the server matches the policy: region, disk encryption and the S3 expiry rule. Delete leftover copies of the data (`lembra_before_*` databases, `/root/*.dump`, the backup from before the English version)
 - [ ] Check the name Lembra at INPI (trademark office) and registro.br (domain registry)
+- [ ] Before allowing sign-up without an invite code: set a maximum number of contacts per account, with a clear message when it is reached
 
 ## Known problems
 
@@ -24,7 +25,7 @@ What is left to do, from highest to lowest priority in each block. When an item 
 - [ ] "Dei parabéns" (I congratulated them) right after the turn of the year, for a 31/12 birthday, counts for the new year
 - [ ] Importing a company with two generic phones keeps only one, without warning
 - [ ] The cursor jumps to the end when fixing the middle of a phone or CNPJ (company tax ID)
-- [ ] The backend test `EmailLinkTest.mailServerDownOrSilentNeverReachesTheVisitor` failed once in a full run and passed in the next ones; the cause is unknown
+- [ ] A phone stored with a leading zero (only possible from outside the screens) cannot be edited in the contact sheet: it always reports a change made on another screen. Drop the zero on the server too, and in phones already stored
 
 ## Next requirements
 
@@ -37,6 +38,7 @@ Proposed by an agent playing the role of a broker. They are hypotheses, to be co
 - [ ] 5. Commissions receivable (medium)
 - [ ] WhatsApp button with a ready-made message (small)
 - [ ] Export my clients to a spreadsheet
+- [ ] When the same contact was changed in two places: join both notes instead of choosing one, choose field by field, and leave more room for the form on phones (small; after item 1)
 - [ ] Client source and referral
 - [ ] After-sales requests, with protocol number
 - [ ] Portability guide

@@ -1,5 +1,6 @@
 package br.com.lembra;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -12,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import br.com.lembra.common.CalendarRules;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -239,6 +241,23 @@ class ContactMergeTest {
             for (Map<String, Object> base : List.of(opened, Map.<String, Object>of()))
                 save(url, rui, base, with(opened, "notes", "Invasão")).andExpect(status().isNotFound()).andExpect(content().string(""));
             mvc.perform(get(url).cookie(ana)).andExpect(jsonPath("$.notes").value("Segredo"));
+        }
+    }
+
+    /** The JSON reader limits how deep a body may go. This fails if that limit is raised. */
+    @Test
+    void baseNestedHundredsOfTimesIsRefused() throws Exception {
+        Cookie me = signUp("aninhado@teste.local");
+        for (Form form : forms()) {
+            Map<String, Object> opened = form.values("notes", "Antes");
+            String url = create(me, form, opened);
+            // Written by hand: the JSON writer has a depth limit of its own.
+            String base = "{'base':".repeat(600) + json(opened) + "}".repeat(600);
+            String body = json(with(opened, "notes", "Depois")).replaceFirst("}$", ",'base':" + base + "}");
+            assertThat(body.getBytes(StandardCharsets.UTF_8).length).isLessThan(16 * 1024);
+            send(put(url), me, body).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Não entendi os dados enviados. Confira e tente de novo."));
+            mvc.perform(get(url).cookie(me)).andExpect(jsonPath("$.notes").value("Antes"));
         }
     }
 

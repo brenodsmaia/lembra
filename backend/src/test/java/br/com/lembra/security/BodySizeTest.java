@@ -88,6 +88,26 @@ class BodySizeTest {
         assertThat(post("/api/imports/review", me, BodyPublishers.ofString(full)).statusCode()).isEqualTo(200);
     }
 
+    /** An update sends every field twice: as typed and as loaded ("base"). "€" takes 3 bytes, the most per character here. */
+    @Test
+    void largestRealFormUpdatesFit() throws Exception {
+        String me = signUp("fichacheia@teste.local");
+        String text = "€".repeat(120), phone = "(21) 90000-0001 ramal         "; // 30 characters, the most accepted
+        String shared = "'birthDate':'01/01/1980','status':'CLIENT','planDate':'2024-01-01','lastContact':'2024-01-01',"
+                + "'insurer':'" + "€".repeat(80) + "','plan':'" + text + "','notes':'" + "€".repeat(1000) + "'";
+        String[][] forms = {{"/api/people", "'name':'" + text + "','phone':'" + phone + "','phone2':'" + phone + "'," + shared},
+                {"/api/companies", "'tradeName':'" + text + "','cnpj':'11.222.333/0001-81','decisionMakerPhone':'" + phone + "','hrPhone':'" + phone
+                        + "','contactPhone':'" + phone + "','contactPerson':'" + text + "'," + shared}};
+        for (String[] form : forms) {
+            String created = post(form[0], me, BodyPublishers.ofString(("{" + form[1] + "}").replace('\'', '"'))).body();
+            String update = ("{" + form[1] + ",'base':{" + form[1] + "}}").replace('\'', '"');
+            assertThat(update.getBytes(StandardCharsets.UTF_8).length).as(form[0]).isBetween(8 * 1024, BodySizeFilter.DEFAULT_LIMIT * 3 / 4);
+            var url = form[0] + "/" + created.replaceAll("^\\{\"id\":(\\d+).*", "$1");
+            var r = http.send(request(url, me).PUT(BodyPublishers.ofString(update)).build(), BodyHandlers.ofString());
+            assertThat(r.statusCode()).as(url).isEqualTo(200);
+        }
+    }
+
     /** Empty rows take 3 bytes in the JSON and much more in memory, so size alone does not protect. */
     @Test
     void millionsOfTinyRowsAreRefused() throws Exception {
