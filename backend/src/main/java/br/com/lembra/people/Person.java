@@ -2,6 +2,7 @@ package br.com.lembra.people;
 
 import br.com.lembra.common.Texts;
 import br.com.lembra.contacts.Contact;
+import br.com.lembra.contacts.ContactMerge;
 import jakarta.persistence.Entity;
 import org.hibernate.annotations.DynamicUpdate;
 
@@ -26,6 +27,17 @@ public class Person extends Contact {
         track(d.status(), d.planDate(), d.lastContact(), d.birthDate());
         setPlan(d.insurer(), d.plan());
         setNotes(d.notes());
+    }
+
+    /** What to save, given that the form changed only part of the record. Clashes are left in "merge". */
+    PersonData merge(PersonData sent, ContactMerge merge) {
+        PersonData base = sent.base();
+        String mergedName = merge.text("name", base.name(), sent.name(), name);
+        String mergedPhone = merge.phone("phone", base.phone(), sent.phone(), phone);
+        String mergedPhone2 = merge.phone("phone2", base.phone2(), sent.phone2(), phone2);
+        var shared = merge.shared(base, sent, this);
+        return new PersonData(mergedName, mergedPhone, mergedPhone2, shared.birthDate(), shared.status(),
+                shared.planDate(), shared.lastContact(), shared.insurer(), shared.plan(), shared.notes());
     }
 
     public String getName() { return name; }

@@ -42,9 +42,7 @@ public abstract class Contact {
 
     /** Without a last contact date, use the plan date (client) or today (lead). */
     protected void track(Status status, LocalDate planDate, LocalDate lastContact, String birthDate) {
-        if (status == Status.CLIENT && planDate == null)
-            throw new RuleException("planDate", "Informe a data de geração do plano.");
-        requireNotFuture("planDate", planDate);
+        requirePlanDate(status, planDate);
         this.status = status;
         this.planDate = status == Status.CLIENT ? planDate : null;
         logContact(lastContact != null ? lastContact
@@ -71,6 +69,18 @@ public abstract class Contact {
     public void undoCongratulations() { congratulatedYear = null; }
 
     public LocalDate nextContact(int months) { return lastContact.plusMonths(months); }
+
+    /** The date rules of a form, without changing anything. */
+    static void validate(ContactData data) {
+        requirePlanDate(data.status(), data.planDate());
+        requireNotFuture("lastContact", data.lastContact());
+    }
+
+    private static void requirePlanDate(Status status, LocalDate planDate) {
+        if (status == Status.CLIENT && planDate == null)
+            throw new RuleException("planDate", "Informe a data de geração do plano.");
+        requireNotFuture("planDate", planDate);
+    }
 
     private static void requireNotFuture(String field, LocalDate day) {
         if (day == null) return;

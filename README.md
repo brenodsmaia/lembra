@@ -72,7 +72,7 @@ Migrations `V1` to `V5` are in Portuguese. Flyway does not allow changing a migr
 ### Add a new field (e.g. city, for people)
 
 1. New migration `V9__add_city.sql` (use the next free number): `alter table person add column city varchar(80);`. Never edit a migration that was already used.
-2. Add the field to `Person`, `PersonData` and `PersonResponse` (inside `PersonController`).
+2. Add the field to `Person`, `PersonData` and `PersonResponse` (inside `PersonController`). Include it in `Person.merge` too, so that saving a contact open in two places keeps both changes.
 3. Add a line to `frontend/src/contacts.ts`. The list of suggested insurers is also in that file.
 
 ## Import clients

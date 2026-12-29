@@ -44,7 +44,8 @@ export type ImportRow = {
 export type RowReview = { errors: Record<string, string>; duplicate: string | null };
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public fields: Record<string, string> = {}) {
+  /** "current" is the stored record, sent with the 409 of a save that lost to another screen. */
+  constructor(public status: number, message: string, public fields: Record<string, string> = {}, public current?: Contact) {
     super(message);
   }
 }
@@ -98,7 +99,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     onSessionExpired();
     throw new ApiError(401, 'Foi preciso entrar de novo. Agora é só repetir o que você estava fazendo.');
   }
-  throw new ApiError(response.status, json?.message || defaultMessage(response.status, uploading), json?.fields ?? {});
+  throw new ApiError(response.status, json?.message || defaultMessage(response.status, uploading), json?.fields ?? {}, json?.current);
 }
 
 async function upload<T>(url: string, content: Blob) {
@@ -131,8 +132,9 @@ export const api = {
   list: (kind: Kind, search: string, filter: ContactFilter, page: number) =>
     request<{ items: Contact[]; total: number }>('GET', `/api/${kind}?${new URLSearchParams({ search, filter, page: String(page) })}`),
   get: (kind: Kind, id: number) => request<Contact>('GET', `/api/${kind}/${id}`),
-  save: (kind: Kind, id: number | null, data: Record<string, unknown>) =>
-    id ? request<Contact>('PUT', `/api/${kind}/${id}`, data) : request<Contact>('POST', `/api/${kind}`, data),
+  // "base" is what the form had before the changes: with it the server saves only what changed.
+  save: (kind: Kind, id: number | null, data: Record<string, unknown>, base?: Record<string, unknown>) =>
+    id ? request<Contact>('PUT', `/api/${kind}/${id}`, { ...data, base }) : request<Contact>('POST', `/api/${kind}`, data),
   remove: (kind: Kind, id: number) => request<void>('DELETE', `/api/${kind}/${id}`),
   logContact: (kind: Kind, id: number, date: string) => request<Contact>('PUT', `/api/${kind}/${id}/last-contact`, { date }),
   congratulate: (kind: Kind, id: number) => request<void>('PUT', `/api/${kind}/${id}/congratulations`),

@@ -66,6 +66,15 @@ class ErrorHandler {
     @ResponseStatus(HttpStatus.NOT_FOUND)
     void alreadyDeleted() {}
 
+    record ConflictResponse(String message, Map<String, String> fields, Object current) {}
+
+    /** Nothing was saved. "current" is the record as it is now, for the broker to choose what to keep. */
+    @ExceptionHandler
+    @ResponseStatus(HttpStatus.CONFLICT)
+    ConflictResponse changedElsewhere(ConflictException e) {
+        return new ConflictResponse(e.getMessage(), e.getFields(), e.getCurrent());
+    }
+
     @ExceptionHandler
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     ErrorResponse ruleBroken(RuleException e) {

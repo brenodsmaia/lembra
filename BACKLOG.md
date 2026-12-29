@@ -21,10 +21,10 @@ What is left to do, from highest to lowest priority in each block. When an item 
 - [ ] Quick entry froze once in a phone-size test after discarding a list; the cause is unknown and it did not happen again
 - [ ] Names starting with an accent ("Ângela") are listed after the letter Z
 - [ ] Signing up with an empty password shows one of two messages at random
-- [ ] The same contact open in two tabs: the last one to save erases the other's change
 - [ ] "Dei parabéns" (I congratulated them) right after the turn of the year, for a 31/12 birthday, counts for the new year
 - [ ] Importing a company with two generic phones keeps only one, without warning
 - [ ] The cursor jumps to the end when fixing the middle of a phone or CNPJ (company tax ID)
+- [ ] The backend test `EmailLinkTest.mailServerDownOrSilentNeverReachesTheVisitor` failed once in a full run and passed in the next ones; the cause is unknown
 
 ## Next requirements
 
@@ -52,6 +52,7 @@ Proposed by an agent playing the role of a broker. They are hypotheses, to be co
 
 ## Done
 
+- [x] The same contact open in two places: saving keeps the changes of both, and asks which value stays when both changed the same field
 - [x] Notes ("Observação") for each person and company
 - [x] Password recovery and email confirmation, off until an email service is set up
 - [x] Account deletion in "Minha conta", and the privacy policy page (still a draft)

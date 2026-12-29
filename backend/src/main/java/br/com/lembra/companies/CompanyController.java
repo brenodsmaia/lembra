@@ -1,10 +1,12 @@
 package br.com.lembra.companies;
 
 import br.com.lembra.auth.LoggedInBroker;
+import br.com.lembra.common.ConflictException;
 import br.com.lembra.common.PageResult;
 import br.com.lembra.common.Texts;
 import br.com.lembra.contacts.ContactDate;
 import br.com.lembra.contacts.ContactFilter;
+import br.com.lembra.contacts.ContactMerge;
 import br.com.lembra.contacts.Status;
 import br.com.lembra.reminders.ReminderService;
 import jakarta.validation.Valid;
@@ -64,7 +66,12 @@ class CompanyController {
 
     @PutMapping("/{id}")
     CompanyResponse update(@AuthenticationPrincipal LoggedInBroker me, @PathVariable Long id, @Valid @RequestBody CompanyData data) {
-        Company company = companies.ofBroker(id, me.id());
+        Company company = companies.lockedOfBroker(id, me.id());
+        if (data.base() != null) { // without it (a tab opened before this existed), everything sent is saved
+            var merge = new ContactMerge();
+            data = company.merge(data, merge);
+            if (!merge.conflicts().isEmpty()) throw new ConflictException(merge.conflicts(), toResponse(company, me));
+        }
         company.update(data);
         return toResponse(company, me);
     }
