@@ -1,12 +1,21 @@
 import { useQueryClient } from '@tanstack/react-query';
+import dayjs from 'dayjs';
 import { createContext, useContext } from 'react';
-import { api, ApiError, type Contact, type Kind, type Previous } from '../api';
-import { formatDate } from '../formats';
+import { api, ApiError, type Contact, type Kind, type Previous, type ReturnChange } from '../api';
+import { formatDate, overdueText } from '../formats';
 import { useToast } from './Toasts';
 
 /** A full name can have 120 letters; the message stays short and still says who it is about. */
 const shorten = (name: string) => (name.length > 28 ? `${name.slice(0, 27).trimEnd()}…` : name);
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Algo deu errado. Tente de novo.');
+
+/** No answer, or a failure of the server or of the way to it: it may have stored what was sent. */
+export const maybeStored = (e: unknown) => !(e instanceof ApiError) || e.status === 0 || e.status >= 500;
+
+/** What the "Quando falar de novo?" dialog is opened with. "returnDate" is the return the screen was showing. */
+export type ReturnRequest = { kind: Kind; id: number; name: string; returnDate: string | null };
+/** Opens that dialog, which also lives in the app shell. Call it from a tap. */
+export const ReturnContext = createContext<(request: ReturnRequest) => void>(() => {});
 
 /** What the "Anotar conversa" dialog is opened with. */
 export type NoteRequest = {
@@ -40,6 +49,7 @@ export function useActions() {
   const showToast = useToast(); // already silent once the account left (see OwnToasts)
   const alive = useContext(AliveContext);
   const openNote = useContext(NoteContext);
+  const openReturn = useContext(ReturnContext);
   const reload = () => queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
   // Only for a sheet on screen: a cache entry created here would outlive its gcTime 0 and open the next sheet with old data.
   const keep = (kind: Kind, contact: Contact) => {
@@ -71,7 +81,7 @@ export function useActions() {
       stored?.();
       return result;
     } catch (e) {
-      if (!(e instanceof ApiError) || e.status === 0 || e.status >= 500) sheet?.check();
+      if (maybeStored(e)) sheet?.check();
       void reload(); // it may have been stored (the return date too); not awaited: offline, it only ends with the connection
       throw e;
     }
@@ -130,9 +140,47 @@ export function useActions() {
     })();
   }
 
+  // Moving the return does not touch the form of an open sheet: it is neither saved ("hold") nor saved again ("refresh").
+
+  /**
+   * Moves the return to another day, or cancels it (null), without a talk. "shown" is the return on the screen,
+   * which "Desfazer" gives back. Throws if it fails, so the dialog can say why.
+   */
+  async function changeReturn({ kind, id, name }: ReturnRequest, returnDate: string | null, shown: string | null) {
+    if (!alive()) throw new Error('Não foi possível salvar.'); // not shown: the screens of this account are gone
+    let contact;
+    try {
+      contact = await api.changeReturn(kind, id, { returnDate, shown });
+    } catch (e) {
+      if (e instanceof ApiError && e.current) keep(kind, e.current);
+      void reload(); // it may have been stored, or changed elsewhere; not awaited: offline, it only ends with the connection
+      throw e;
+    }
+    keep(kind, contact);
+    const next = contact.returnDate ? `retorno em ${formatDate(contact.returnDate)}`
+      : `retorno cancelado. ${overdueText(contact.nextContact, dayjs().format('YYYY-MM-DD'), null) || `Próximo contato em ${formatDate(contact.nextContact)}`}`;
+    showToast(`${shorten(name)}: ${next}`, () => void undoReturn(kind, id, name, { returnDate: shown, shown: returnDate }));
+    void reload();
+  }
+
+  async function undoReturn(kind: Kind, id: number, name: string, change: ReturnChange) {
+    if (!alive()) return;
+    try {
+      keep(kind, await api.undoReturn(kind, id, change));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        if (e.current) keep(kind, e.current);
+        showToast(`O retorno de ${shorten(name)} mudou em outra tela e foi mantido.`);
+      } else showToast(messageOf(e), () => void undoReturn(kind, id, name, change)); // the previous return exists only here
+      void reload();
+      return;
+    }
+    await reload();
+  }
+
   const congratulate = (kind: Kind, id: number, name: string) => run(async () => {
     await api.congratulate(kind, id);
     showToast(`${shorten(name)}: parabéns registrado.`, () => run(() => api.undoCongratulations(kind, id)));
   });
-  return { run, reload, talkedToday, saveNote, offerNote, openNote, congratulate, shorten };
+  return { run, reload, talkedToday, saveNote, offerNote, openNote, openReturn, changeReturn, congratulate, shorten };
 }

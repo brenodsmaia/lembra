@@ -8,10 +8,12 @@ import br.com.lembra.contacts.ContactDate;
 import br.com.lembra.contacts.ContactFilter;
 import br.com.lembra.contacts.ContactMerge;
 import br.com.lembra.contacts.Conversations;
+import br.com.lembra.contacts.ReturnChange;
 import br.com.lembra.contacts.Status;
 import br.com.lembra.reminders.ReminderService;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
@@ -83,6 +85,20 @@ class CompanyController {
     CompanyResponse logContact(@AuthenticationPrincipal LoggedInBroker me, @PathVariable Long id, @Valid @RequestBody ContactDate request) {
         Company company = companies.lockedOfBroker(id, me.id());
         company.replaceLastContact(request.date());
+        return toResponse(company, me);
+    }
+
+    @PutMapping("/{id}/return")
+    CompanyResponse changeReturn(@AuthenticationPrincipal LoggedInBroker me, @PathVariable Long id, @RequestBody ReturnChange change) {
+        Company company = companies.lockedOfBroker(id, me.id());
+        if (!company.changeReturn(change)) throw new ConflictException(Map.of(), toResponse(company, me));
+        return toResponse(company, me);
+    }
+
+    @PostMapping("/{id}/return/undo")
+    CompanyResponse undoReturn(@AuthenticationPrincipal LoggedInBroker me, @PathVariable Long id, @RequestBody ReturnChange change) {
+        Company company = companies.lockedOfBroker(id, me.id());
+        if (!company.undoReturn(change)) throw new ConflictException(Map.of(), toResponse(company, me));
         return toResponse(company, me);
     }
 

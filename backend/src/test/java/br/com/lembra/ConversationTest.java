@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -214,6 +215,168 @@ class ConversationTest {
     }
 
     @Test
+    void theReturnMovesIsCancelledAndGivenBackWithoutATalk() throws Exception {
+        Cookie me = signUp("adiar@teste.local");
+        for (Kind kind : KINDS) {
+            LocalDate last = today.minusMonths(4), byInterval = last.plusMonths(2), tomorrow = today.plusDays(1),
+                    later = today.plusDays(8), missed = today.minusDays(3);
+            long id = create(me, kind, last);
+            String url = kind.url() + "/" + id;
+            fill(kind, id, 2, last);
+            String untouched = allButTheReturn(kind, id);
+
+            // Late only by the interval: it gains a return, which can be moved, cancelled and given back
+            accepted(me, put(url + "/return"), tomorrow, null, tomorrow);
+            accepted(me, put(url + "/return"), later, tomorrow, later);
+            accepted(me, put(url + "/return"), null, later, byInterval); // cancelled, and still overdue
+            mvc.perform(get(kind.url() + "?filter=OVERDUE").cookie(me)).andExpect(jsonPath("$.items[*].id", contains((int) id)));
+            accepted(me, post(url + "/return/undo"), later, null, later);
+            accepted(me, post(url + "/return/undo"), null, later, byInterval);
+
+            // A past return: moved or cancelled, and given back as it was
+            setReturn(kind, id, missed);
+            accepted(me, put(url + "/return"), tomorrow, missed, tomorrow);
+            accepted(me, post(url + "/return/undo"), missed, tomorrow, missed);
+            accepted(me, put(url + "/return"), null, missed, byInterval);
+            accepted(me, post(url + "/return/undo"), missed, null, missed);
+
+            assertThat(allButTheReturn(kind, id)).isEqualTo(untouched);
+        }
+    }
+
+    @Test
+    void theReturnRoutesCheckTheDay() throws Exception {
+        Cookie me = signUp("limites-retorno@teste.local");
+        String past = "Escolha um dia de hoje em diante.", far = "Escolha um dia até dois anos à frente.",
+                year = "Confira o ano informado.";
+        LocalDate yesterday = today.minusDays(1), end = today.plusYears(2), old = LocalDate.of(1950, 1, 1);
+        for (Kind kind : KINDS) {
+            long id = create(me, kind, today.minusDays(9));
+            String url = kind.url() + "/" + id, undo = url + "/return/undo";
+
+            refused(send(put(url + "/return"), me, change(yesterday, null)), past);
+            refused(send(put(url + "/return"), me, change(end.plusDays(1), null)), far);
+            refused(send(post(undo), me, change(end.plusDays(1), null)), far);
+            refused(send(post(undo), me, change(old.minusDays(1), null)), year);
+            for (String unreadable : new String[] {"{'returnDate':'2030-02'}", "{'returnDate':'amanhã'}", "{'shown':'ontem'}", "{'returnDate':", ""}) {
+                send(put(url + "/return"), me, unreadable).andExpect(status().isBadRequest()).andExpect(jsonPath("$.fields").isEmpty())
+                        .andExpect(jsonPath("$.message").value("Não entendi os dados enviados. Confira e tente de novo."));
+                send(post(undo), me, unreadable).andExpect(status().isBadRequest()).andExpect(jsonPath("$.fields").isEmpty());
+            }
+            mvc.perform(get(url).cookie(me)).andExpect(jsonPath("$.returnDate").isEmpty());
+
+            // The limits are accepted
+            accepted(me, put(url + "/return"), today, null, today);
+            accepted(me, put(url + "/return"), end, today, end);
+            accepted(me, post(undo), yesterday, end, yesterday);
+            accepted(me, post(undo), old, yesterday, old);
+            accepted(me, post(undo), end, old, end);
+            // The day is checked before anything else, even when it is the stored one
+            setReturn(kind, id, yesterday);
+            refused(send(put(url + "/return"), me, change(yesterday, yesterday)), past);
+            // A field left out counts as null
+            send(put(url + "/return"), me, "{'shown':'" + yesterday + "'}").andExpect(status().isOk())
+                    .andExpect(jsonPath("$.returnDate").isEmpty());
+            send(put(url + "/return"), me, "{'returnDate':'" + today + "'}").andExpect(status().isOk())
+                    .andExpect(jsonPath("$.returnDate").value(today.toString()));
+        }
+    }
+
+    @Test
+    void aRepeatedChangeSucceedsAndAStaleOneChangesNothing() throws Exception {
+        Cookie me = signUp("outra-tela@teste.local");
+        for (Kind kind : KINDS) {
+            long id = create(me, kind, today.minusDays(9));
+            String url = kind.url() + "/" + id, move = url + "/return", undo = url + "/return/undo";
+            LocalDate first = today.plusDays(2), second = today.plusDays(5);
+
+            // The response was lost and the same choice is sent again, still with the old "shown"
+            for (int i = 0; i < 2; i++) accepted(me, put(move), first, null, first);
+            conflict(me, kind, id, put(move), change(second, null));
+            conflict(me, kind, id, put(move), change(second, today));
+            conflict(me, kind, id, put(move), change(null, null)); // cancel
+            conflict(me, kind, id, post(undo), change(null, second));
+            conflict(me, kind, id, post(undo), change(today.minusDays(1), null));
+
+            for (int i = 0; i < 2; i++) accepted(me, put(move), null, first, today.minusDays(9).plusMonths(2));
+            conflict(me, kind, id, put(move), change(second, first)); // the screen still shows the cancelled one
+            for (int i = 0; i < 2; i++) accepted(me, post(undo), first, null, first);
+        }
+    }
+
+    @Test
+    void theAgendaAndTheOverdueFilterFollowAChangedReturn() throws Exception {
+        Cookie me = signUp("agenda-adiar@teste.local");
+        for (Kind kind : KINDS) {
+            LocalDate last = today.minusMonths(4), tomorrow = today.plusDays(1);
+            long id = create(me, kind, last);
+            String move = kind.url() + "/" + id + "/return", overdue = kind.url() + "?filter=OVERDUE";
+            String mine = "$.tasks[?(@.title=='" + kind.title() + "')]";
+            send(post(kind.url() + "/" + id + "/conversations/undo"), me, undo(null, last, null)).andExpect(status().isOk());
+            fill(kind, id, 1, last);
+            schedule(me, today, today).andExpect(jsonPath(mine, hasSize(1)));
+
+            accepted(me, put(move), tomorrow, null, tomorrow);
+            schedule(me, today, today).andExpect(jsonPath(mine, hasSize(0)));
+            schedule(me, tomorrow, tomorrow).andExpect(jsonPath(mine, hasSize(1)))
+                    .andExpect(jsonPath(mine + ".returnDate", contains(tomorrow.toString())))
+                    .andExpect(jsonPath(mine + ".lastContact", contains(last.toString())))
+                    .andExpect(jsonPath(mine + ".lastConversation.text", contains("nota 1")));
+            mvc.perform(get(overdue).cookie(me)).andExpect(jsonPath("$.total").value(0));
+
+            accepted(me, put(move), null, tomorrow, last.plusMonths(2));
+            schedule(me, today, today).andExpect(jsonPath(mine, hasSize(1)))
+                    .andExpect(jsonPath(mine + ".overdueSince", contains(last.plusMonths(2).toString())))
+                    .andExpect(jsonPath(mine + ".returnDate", contains((Object) null)));
+            mvc.perform(get(overdue).cookie(me)).andExpect(jsonPath("$.total").value(1));
+            send(delete(kind.url() + "/" + id), me, "{}").andExpect(status().isNoContent());
+        }
+    }
+
+    @Test
+    void nobodyChangesAnotherBrokersReturn() throws Exception {
+        Cookie ana = signUp("dona-retorno@teste.local"), rui = signUp("intruso-retorno@teste.local");
+        for (Kind kind : KINDS) {
+            LocalDate agreed = today.plusDays(3);
+            long id = create(ana, kind, today.minusDays(9));
+            setReturn(kind, id, agreed);
+            String url = kind.url() + "/" + id, before = body(mvc.perform(get(url).cookie(ana)));
+            // Right, stale or repeated, the answer never tells anything about the record
+            for (String sent : new String[] {change(today, agreed), change(today, null), change(agreed, agreed)})
+                for (String path : new String[] {url, kind.url() + "/999999999"}) {
+                    send(put(path + "/return"), rui, sent).andExpect(status().isNotFound()).andExpect(content().string(""));
+                    send(post(path + "/return/undo"), rui, sent).andExpect(status().isNotFound()).andExpect(content().string(""));
+                }
+            // Login and CSRF are required
+            String sent = change(today, agreed).replace('\'', '"');
+            for (MockHttpServletRequestBuilder route : List.of(put(url + "/return"), post(url + "/return/undo"))) {
+                mvc.perform(route.cookie(ana).contentType(MediaType.APPLICATION_JSON).content(sent)).andExpect(status().isForbidden());
+            }
+            for (MockHttpServletRequestBuilder route : List.of(put(url + "/return"), post(url + "/return/undo")))
+                send(route, null, change(today, agreed)).andExpect(status().isUnauthorized());
+            assertThat(body(mvc.perform(get(url).cookie(ana)))).isEqualTo(before);
+        }
+    }
+
+    @Test
+    void simultaneousChangesOfTheReturnCountOneAfterTheOther() throws Exception {
+        Cookie me = signUp("juntos@teste.local");
+        for (Kind kind : KINDS) {
+            long id = create(me, kind, today.minusDays(9));
+            String url = kind.url() + "/" + id;
+            for (boolean undo : new boolean[] {false, true}) {
+                setReturn(kind, id, today);
+                List<Integer> statuses = together(kind, id,
+                        () -> send(undo ? post(url + "/return/undo") : put(url + "/return"), me, change(today.plusDays(1), today)),
+                        () -> send(undo ? post(url + "/return/undo") : put(url + "/return"), me, change(today.plusDays(2), today)));
+                assertThat(statuses).containsExactlyInAnyOrder(200, 409);
+                mvc.perform(get(url).cookie(me))
+                        .andExpect(jsonPath("$.returnDate").value(today.plusDays(statuses.get(0) == 200 ? 1 : 2).toString()));
+            }
+        }
+    }
+
+    @Test
     void conversationsArePagedNewestFirstAndDeletedOneByOne() throws Exception {
         Cookie me = signUp("conversas@teste.local");
         for (Kind kind : KINDS) {
@@ -300,24 +463,8 @@ class ConversationTest {
             long id = create(me, kind, today.minusDays(9));
             String talks = kind.url() + "/" + id + "/conversations";
             fill(kind, id, 499, today.minusDays(1));
-            List<CompletableFuture<Integer>> responses = new ArrayList<>();
-            transaction.executeWithoutResult(t -> { // holds the contact until both requests are waiting for it
-                sql.sql("select id from " + kind.table() + " where id = ? for update").param(id).query(Long.class).single();
-                for (int i = 0; i < 2; i++) {
-                    var response = new CompletableFuture<Integer>();
-                    responses.add(response);
-                    Thread.startVirtualThread(() -> {
-                        try {
-                            response.complete(send(post(talks), me, talk("junto", null)).andReturn().getResponse().getStatus());
-                        } catch (Throwable e) {
-                            response.completeExceptionally(e);
-                        }
-                    });
-                }
-                waitUntilBlocked(2);
-            });
-            List<Integer> statuses = new ArrayList<>();
-            for (var response : responses) statuses.add(response.get(20, TimeUnit.SECONDS));
+            Callable<ResultActions> together = () -> send(post(talks), me, talk("junto", null));
+            List<Integer> statuses = together(kind, id, together, together);
             assertThat(statuses).containsExactlyInAnyOrder(200, 400);
             assertThat(notes(kind, id)).isEqualTo(500);
 
@@ -398,6 +545,62 @@ class ConversationTest {
         return sql.sql("select count(*) from conversation where " + kind.table() + "_id = ?").param(id).query(Integer.class).single();
     }
 
+    /** Holds the contact until every request is waiting for it, and gives their statuses in the order received. */
+    @SafeVarargs
+    private List<Integer> together(Kind kind, long id, Callable<ResultActions>... requests) throws Exception {
+        List<CompletableFuture<Integer>> responses = new ArrayList<>();
+        transaction.executeWithoutResult(t -> {
+            sql.sql("select id from " + kind.table() + " where id = ? for update").param(id).query(Long.class).single();
+            for (var request : requests) {
+                var response = new CompletableFuture<Integer>();
+                responses.add(response);
+                Thread.startVirtualThread(() -> {
+                    try {
+                        response.complete(request.call().andReturn().getResponse().getStatus());
+                    } catch (Throwable e) {
+                        response.completeExceptionally(e);
+                    }
+                });
+            }
+            waitUntilBlocked(requests.length);
+        });
+        List<Integer> statuses = new ArrayList<>();
+        for (var response : responses) statuses.add(response.get(20, TimeUnit.SECONDS));
+        return statuses;
+    }
+
+    /** Sends a change of the return and checks what came back. */
+    private void accepted(Cookie me, MockHttpServletRequestBuilder route, LocalDate returnDate, LocalDate shown, LocalDate next) throws Exception {
+        var result = send(route, me, change(returnDate, shown)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextContact").value(next.toString()));
+        if (returnDate == null) result.andExpect(jsonPath("$.returnDate").isEmpty());
+        else result.andExpect(jsonPath("$.returnDate").value(returnDate.toString()));
+    }
+
+    private static void refused(ResultActions result, String message) throws Exception {
+        result.andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(message))
+                .andExpect(jsonPath("$.fields.returnDate").value(message));
+    }
+
+    /** A 409 carries the record as it is, and leaves it that way. */
+    private void conflict(Cookie me, Kind kind, long id, MockHttpServletRequestBuilder route, String json) throws Exception {
+        String url = kind.url() + "/" + id, row = allButTheReturn(kind, id);
+        Object before = JsonPath.read(body(mvc.perform(get(url).cookie(me))), "$");
+        var result = send(route, me, json).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Este cadastro foi alterado em outra tela."))
+                .andExpect(jsonPath("$.fields").isEmpty());
+        assertThat((Object) JsonPath.read(body(result), "$.current")).isEqualTo(before);
+        assertThat((Object) JsonPath.read(body(mvc.perform(get(url).cookie(me))), "$")).isEqualTo(before);
+        assertThat(allButTheReturn(kind, id)).isEqualTo(row);
+    }
+
+    /** The contact's row, except the return, and its notes. */
+    private String allButTheReturn(Kind kind, long id) {
+        return sql.sql("select (to_jsonb(t) - 'return_date')::text from " + kind.table() + " t where id = ?").param(id).query(String.class).single()
+                + sql.sql("select coalesce(string_agg(c::text, ';' order by c.id), '') from conversation c where " + kind.table() + "_id = ?")
+                        .param(id).query(String.class).single();
+    }
+
     private void waitUntilBlocked(int requests) {
         long limit = System.nanoTime() + Duration.ofSeconds(20).toNanos();
         while (sql.sql("select count(*) from pg_locks where not granted").query(Integer.class).single() < requests) {
@@ -412,6 +615,10 @@ class ConversationTest {
 
     private static String undo(String conversationId, LocalDate lastContact, LocalDate returnDate) {
         return "{'conversationId':" + conversationId + ",'lastContact':" + quoted(lastContact) + ",'returnDate':" + quoted(returnDate) + "}";
+    }
+
+    private static String change(LocalDate returnDate, LocalDate shown) {
+        return "{'returnDate':" + quoted(returnDate) + ",'shown':" + quoted(shown) + "}";
     }
 
     private static String quoted(Object value) { return value == null ? "null" : "'" + value + "'"; }

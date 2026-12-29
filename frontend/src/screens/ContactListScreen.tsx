@@ -143,7 +143,7 @@ function EmptyState({ title, hint, children }: { title: string; hint: string; ch
 /** Overdue in words, so it does not depend on color alone. */
 function NextContact({ c, prefix = '' }: { c: Contact; prefix?: string }) {
   const today = dayjs().format('YYYY-MM-DD');
-  const overdue = overdueText(c.nextContact, today);
+  const overdue = overdueText(c.nextContact, today, c.returnDate);
   return (
     <Typography variant="body2" color={overdue ? 'error' : prefix && c.nextContact !== today ? 'textSecondary' : undefined} sx={{ fontWeight: overdue || c.nextContact === today ? 600 : undefined }}>
       {overdue || (c.nextContact === today ? 'Falar hoje' : prefix + formatDate(c.nextContact))}

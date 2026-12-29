@@ -23,8 +23,9 @@ import { OwnToasts, useToast } from './components/Toasts';
 import { LoggedIn } from './components/LoggedIn';
 import { Logo } from './components/Logo';
 import { goBack, useLayer } from './components/layer';
-import { AliveContext, NoteContext, type NoteRequest } from './components/actions';
+import { AliveContext, NoteContext, ReturnContext, type NoteRequest, type ReturnRequest } from './components/actions';
 import { ConversationDialog } from './components/ConversationDialog';
+import { ReturnDialog } from './components/ReturnDialog';
 import { ContactSheet, type OpenedContact } from './components/ContactSheet';
 import { AccountScreen } from './screens/AccountScreen';
 import { ConfirmEmailScreen } from './screens/ConfirmEmailScreen';
@@ -87,6 +88,7 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
   const note = useLayer<NoteRequest>();
   const latestNote = useRef(note); // "Anotar" in a message may be tapped after changing screens: an old show() would not work
   latestNote.current = note;
+  const move = useLayer<ReturnRequest>(); // here for the same reason: moved to another day, the item leaves today
   const mounted = useRef(true);
   const isCurrent = useCallback(() => queryClient.getQueryData<Broker | null>(['me'])?.id === me.id, [queryClient, me.id]);
   const left = useRef(false); // these screens were closed for another account, or for none: that is final, even if this one returns
@@ -105,18 +107,19 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
     if (items.length && !window.confirm('A lista da tela Importar ainda não foi gravada e será perdida. Sair mesmo assim?')) return;
     try {
       await api.logout();
-      // The account is over as soon as the server confirms, whatever happens to the next request.
-      onLeave('');
-      queryClient.setQueryData(['me'], null);
-      queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
-      if (pathname === '/conta') navigate('/', { replace: true }); // the next person must not land on the deletion step
-      showToast('Você saiu.'); // replaces a message that may still show a client's name
-      const current = await api.me(); // brings a new protection cookie
-      // Kept only if nobody logged in on this screen while waiting.
-      if (current && !queryClient.getQueryData(['me'])) queryClient.setQueryData(['me'], current);
     } catch (e) {
-      showToast(e instanceof Error ? e.message : 'Não foi possível sair.');
+      return showToast(e instanceof Error ? e.message : 'Não foi possível sair.');
     }
+    // The account is over as soon as the server confirms, whatever happens to the next request.
+    onLeave('');
+    queryClient.setQueryData(['me'], null);
+    queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
+    if (pathname === '/conta') navigate('/', { replace: true }); // the next person must not land on the deletion step
+    showToast('Você saiu.'); // replaces a message that may still show a client's name
+    // Brings a new protection cookie. They have already left: a failure here has nothing to tell them.
+    const current = await api.me().catch(() => null);
+    // Kept only if nobody logged in on this screen while waiting.
+    if (current && !queryClient.getQueryData(['me'])) queryClient.setQueryData(['me'], current);
   };
   /** The account is gone. Asks the server nothing: any answer other than "logged out" would keep a dead account on screen. */
   const forgetAccount = (notice: string) => {
@@ -153,7 +156,7 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
   if (!isCurrent()) return null;
 
   return (
-    <AliveContext value={alive}><NoteContext value={openNote}><OwnToasts owner={me.id} alive={alive}>
+    <AliveContext value={alive}><NoteContext value={openNote}><ReturnContext value={move.show}><OwnToasts owner={me.id} alive={alive}>
       <AppBar position="sticky" elevation={0}>
         <Toolbar sx={{ gap: 1 }}>
           <Box sx={{ mr: 3, display: 'flex' }}><Logo height={36} /></Box>
@@ -197,6 +200,7 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
       </Paper>
       <ContactSheet opened={sheet} onClose={close} onReopen={openContact} loggedOut={!!me.expired} />
       {note.data && <ConversationDialog request={note.data} onClose={note.hide} />}
-    </OwnToasts></NoteContext></AliveContext>
+      {move.data && <ReturnDialog request={move.data} onClose={move.hide} />}
+    </OwnToasts></ReturnContext></NoteContext></AliveContext>
   );
 }

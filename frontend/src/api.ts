@@ -43,6 +43,8 @@ export type Conversation = { id: number; talkedOn: string; text: string };
 export type Previous = { lastContact: string; returnDate: string | null };
 export type Logged = { contact: Contact; conversation: Conversation | null; previous: Previous };
 
+export type ReturnChange = { returnDate: string | null; shown: string | null };
+
 /** A contact under review in the import. Dates are dd/mm/yyyy. */
 export type ImportRow = {
   type: 'PERSON' | 'COMPANY'; status: Status;
@@ -52,7 +54,7 @@ export type ImportRow = {
 export type RowReview = { errors: Record<string, string>; duplicate: string | null };
 
 export class ApiError extends Error {
-  /** "current" is the stored record, sent with the 409 of a save that lost to another screen. */
+  /** "current" is the stored record, sent with the 409 of a change that lost to another screen. */
   constructor(public status: number, message: string, public fields: Record<string, string> = {}, public current?: Contact) {
     super(message);
   }
@@ -164,6 +166,9 @@ export const api = {
   conversations: (kind: Kind, id: number, page: number) =>
     request<{ items: Conversation[]; total: number }>('GET', `/api/${kind}/${id}/conversations?page=${page}`),
   removeConversation: (kind: Kind, id: number, conversationId: number) => request<void>('DELETE', `/api/${kind}/${id}/conversations/${conversationId}`),
+  // Moves (or cancels, with null) the return without a talk. "shown" is what the screen had: if it is no longer that, 409.
+  changeReturn: (kind: Kind, id: number, data: ReturnChange) => request<Contact>('PUT', `/api/${kind}/${id}/return`, data),
+  undoReturn: (kind: Kind, id: number, data: ReturnChange) => request<Contact>('POST', `/api/${kind}/${id}/return/undo`, data),
   congratulate: (kind: Kind, id: number) => request<void>('PUT', `/api/${kind}/${id}/congratulations`),
   undoCongratulations: (kind: Kind, id: number) => request<void>('DELETE', `/api/${kind}/${id}/congratulations`),
 

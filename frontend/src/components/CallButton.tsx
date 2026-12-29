@@ -42,10 +42,10 @@ export function CallButton({ phones, name, detail, appearance }: Props) {
 
   return (
     // It sits inside clickable rows: calling must not open the contact too.
-    <Box onClick={(e) => e.stopPropagation()} sx={{ minWidth: 0, ...(appearance === 'button' && { flex: { xs: 1, md: 'none' } }) }}>
+    <Box onClick={(e) => e.stopPropagation()} sx={{ minWidth: 0, ...(appearance === 'button' && { flex: { xs: '1 1 auto', md: 'none' } }) }}>
       {appearance === 'button' && (
         <Button variant="contained" fullWidth startIcon={<PhoneRounded />} aria-label={others.length ? `Ligar para ${name}, ${phones.length} telefones` : `Ligar para ${name}, ${number}`}
-          sx={{ minHeight: 44, px: 2.5, whiteSpace: 'nowrap' }} {...action}>
+          sx={{ minHeight: 44, px: { xs: 1, sm: 2.5 }, whiteSpace: 'nowrap' }} {...action}>
           {!wide ? 'Ligar' : others.length ? `Ligar, ${phones.length} telefones` : number}
         </Button>
       )}

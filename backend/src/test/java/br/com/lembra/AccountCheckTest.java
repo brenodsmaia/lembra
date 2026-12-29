@@ -145,7 +145,10 @@ class AccountCheckTest {
                     () -> json(post(url + "/conversations"), "{'text':'Outra'}"),
                     () -> json(post(url + "/conversations/undo"), "{'lastContact':'" + today.minusDays(9) + "'}"),
                     () -> json(put(url + "/congratulations"), "{}"), () -> json(delete(url + "/congratulations"), "{}"),
-                    () -> json(delete(url + "/conversations/" + talk), "{}"), () -> json(delete(url), "{}")))
+                    () -> json(delete(url + "/conversations/" + talk), "{}"),
+                    () -> json(put(url + "/return"), "{'returnDate':'" + today.plusDays(3) + "','shown':null}"),
+                    () -> json(post(url + "/return/undo"), "{'returnDate':null,'shown':'" + today.plusDays(3) + "'}"),
+                    () -> json(delete(url), "{}")))
                 calls.add(new Call(b, r));
         }
 

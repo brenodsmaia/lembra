@@ -30,7 +30,7 @@ public abstract class Contact {
     private LocalDate lastContact;
     private String birthDate;
     private Integer congratulatedYear;
-    private LocalDate returnDate; // agreed day to get back; only "Falei hoje", its undo and the old last-contact route change it
+    private LocalDate returnDate; // day to get back; changed by "Falei hoje", its undo, the return routes and the old last-contact route, never by the form
     private String insurer;
     private String plan;
     private String notes;
@@ -73,21 +73,38 @@ public abstract class Contact {
 
     /** "Falei hoje": the talk of today replaces whatever return was agreed before. */
     void talk(LocalDate agreedReturn) {
-        LocalDate today = CalendarRules.today();
-        if (agreedReturn != null && agreedReturn.isBefore(today))
-            throw new RuleException("returnDate", "Escolha um dia de hoje em diante.");
-        requireWithinTwoYears(agreedReturn, today);
-        lastContact = today;
+        requireNewReturn(agreedReturn);
+        lastContact = CalendarRules.today();
         returnDate = agreedReturn;
     }
 
     /** Undoes a talk. The return given back may already be past. */
     void restore(LocalDate day, LocalDate agreedReturn) {
-        requireWithinTwoYears(agreedReturn, CalendarRules.today());
-        if (agreedReturn != null && agreedReturn.getYear() < 1950)
-            throw new RuleException("returnDate", "Confira o ano informado.");
+        requireRestorableReturn(agreedReturn);
         logContact(day);
         returnDate = agreedReturn;
+    }
+
+    /**
+     * Moves the return to another day, or cancels it (null), without a talk. False, and nothing changes, when the
+     * stored return is no longer the one the screen was showing.
+     */
+    public boolean changeReturn(ReturnChange change) {
+        requireNewReturn(change.returnDate());
+        return replaceReturn(change);
+    }
+
+    /** Undoes changeReturn. The return given back may already be past. */
+    public boolean undoReturn(ReturnChange change) {
+        requireRestorableReturn(change.returnDate());
+        return replaceReturn(change);
+    }
+
+    private boolean replaceReturn(ReturnChange change) {
+        if (Objects.equals(returnDate, change.returnDate())) return true; // a repeated request, after a lost response
+        if (!Objects.equals(returnDate, change.shown())) return false;
+        returnDate = change.returnDate();
+        return true;
     }
 
     public void congratulate() { congratulatedYear = CalendarRules.today().getYear(); }
@@ -116,8 +133,19 @@ public abstract class Contact {
         if (day.getYear() < 1950) throw new RuleException(field, "Confira o ano informado.");
     }
 
-    private static void requireWithinTwoYears(LocalDate agreedReturn, LocalDate today) {
-        if (agreedReturn != null && agreedReturn.isAfter(today.plusYears(2)))
+    private static void requireNewReturn(LocalDate day) {
+        if (day != null && day.isBefore(CalendarRules.today()))
+            throw new RuleException("returnDate", "Escolha um dia de hoje em diante.");
+        requireWithinTwoYears(day);
+    }
+
+    private static void requireRestorableReturn(LocalDate day) {
+        requireWithinTwoYears(day);
+        if (day != null && day.getYear() < 1950) throw new RuleException("returnDate", "Confira o ano informado.");
+    }
+
+    private static void requireWithinTwoYears(LocalDate day) {
+        if (day != null && day.isAfter(CalendarRules.today().plusYears(2)))
             throw new RuleException("returnDate", "Escolha um dia até dois anos à frente.");
     }
 

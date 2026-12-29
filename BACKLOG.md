@@ -12,13 +12,15 @@ What is left to do, from highest to lowest priority in each block. When an item 
 - [ ] Once online, check that the server matches the policy: region, disk encryption and the S3 expiry rule. Delete leftover copies of the data (`lembra_before_*` databases, `/root/*.dump`, the backup from before the English version)
 - [ ] Check the name Lembra at INPI (trademark office) and registro.br (domain registry)
 - [ ] Review what the browser itself suggests in the contact and import fields, for people who share a computer: check it in real browsers first, then set `autoComplete` starting from `TextInput.tsx` (low priority, small)
+- [ ] **Next story.** In its own change: review how long a login lasts against the privacy policy, with an automated test (low priority, small)
 - [ ] When someone logs out or changes accounts, update the other open tabs right away (low priority, small)
 - [ ] Before allowing sign-up without an invite code: review the usage limits per account (contacts and requests), with a clear message when one is reached
 
 ## Known problems
 
-- [ ] The automated tests of the screens only cover changing accounts (in one tab or in two), leaving and logging in again. Next: the contact sheet (saving by itself, conflicts, undo), the part most likely to break
+- [ ] The automated tests of the screens only cover changing accounts (in one tab or in two), leaving, logging in again and changing the return day. Next: the contact sheet (saving by itself, conflicts, undo), the part most likely to break. First, the fake server has to follow `base` and answer 409 when saving a contact, like the real one
 - [ ] Contact sheet, both rare: after "Falei hoje", cancel a load of the same contact still on its way; and save nothing while the question "Fechar sem salvar?" (close without saving) is open. Do it together with the tests of the sheet
+- [ ] Make "Desfazer" (undo) after "Falei hoje" follow the same rule as the one after "Adiar" (postpone): keep a return changed on another screen, and say so (small). Do it together with the tests of the sheet
 - [ ] Asked by the broker: when someone returns to their own account in a tab, say if their last change was not saved, without naming the client. Only in the memory of the tab, never in the browser's storage, and only for that account (small)
 - [ ] The phone's Back button closes the whole sheet or dialog, not just the calendar, option list or suggestions open in it, and does not leave "Selecionar" (select) mode
 - [ ] With the contact sheet open, the keyboard cannot reach the buttons of the quick message ("Anotar", "Desfazer"), because the sheet keeps the focus. "Anotar conversa" in the sheet can be reached; "Desfazer" has no other way
@@ -37,8 +39,8 @@ What is left to do, from highest to lowest priority in each block. When an item 
 
 Proposed by an agent playing the role of a broker. They are hypotheses, to be confirmed with real brokers. Details, acceptance criteria and sources in [docs/requirements.md](docs/requirements.md).
 
-- [ ] **Next story.** After item 1 (done), the broker's first request: when nobody answers, change or cancel the return day without recording a talk that did not happen (small)
-- [ ] Then: show what was agreed at the top of the contact sheet; in the overdue list, say when it was an agreed return (small)
+- [ ] The broker's next request: show what was agreed at the top of the contact sheet (small)
+- [ ] In the "Entrar de novo" (log in again) window, say why it opened when another account logged in on this browser, without saying which one (small). Do it together with the two items about that window in "Known problems"
 - [ ] Later: edit a talk note; write a note while creating a contact; a "Com retorno" (with a return) filter in the lists (small)
 - [ ] 2. Coverage period, monthly fee and renewal reminder (medium; insurer and plan already done)
 - [ ] 3. Sales stages and pending items (medium)
@@ -62,6 +64,7 @@ Proposed by an agent playing the role of a broker. They are hypotheses, to be co
 
 ## Done
 
+- [x] When nobody answers, "Adiar" (postpone) in the schedule, or "Mudar retorno" (change return) in the contact sheet, moves or cancels the return day without recording a talk, with "Desfazer" (undo). It also works for who is due only by the reminder interval. A late return now says "Retorno atrasado" (late return)
 - [x] The server checks, on every request, that the account shown in the tab is the one logged in; if not, the tab asks to log in again and keeps what was typed. Only an answer to the current login may ask for it
 - [x] Quick messages and pending saves belong to the account that started them: they end when another account takes the tab, and stay when the same one logs in again
 - [x] First automated tests of the screens (`npm test`), with a fake server
