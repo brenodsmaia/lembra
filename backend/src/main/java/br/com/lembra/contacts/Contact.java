@@ -30,6 +30,7 @@ public abstract class Contact {
     private LocalDate lastContact;
     private String birthDate;
     private Integer congratulatedYear;
+    private LocalDate returnDate; // agreed day to get back; only "Falei hoje", its undo and the old last-contact route change it
     private String insurer;
     private String plan;
     private String notes;
@@ -64,11 +65,38 @@ public abstract class Contact {
         lastContact = day;
     }
 
+    /** The route of tabs opened before return dates existed: if the date is today, they talked, which ends the return. */
+    public void replaceLastContact(LocalDate day) {
+        logContact(day);
+        if (day.equals(CalendarRules.today())) returnDate = null;
+    }
+
+    /** "Falei hoje": the talk of today replaces whatever return was agreed before. */
+    void talk(LocalDate agreedReturn) {
+        LocalDate today = CalendarRules.today();
+        if (agreedReturn != null && agreedReturn.isBefore(today))
+            throw new RuleException("returnDate", "Escolha um dia de hoje em diante.");
+        requireWithinTwoYears(agreedReturn, today);
+        lastContact = today;
+        returnDate = agreedReturn;
+    }
+
+    /** Undoes a talk. The return given back may already be past. */
+    void restore(LocalDate day, LocalDate agreedReturn) {
+        requireWithinTwoYears(agreedReturn, CalendarRules.today());
+        if (agreedReturn != null && agreedReturn.getYear() < 1950)
+            throw new RuleException("returnDate", "Confira o ano informado.");
+        logContact(day);
+        returnDate = agreedReturn;
+    }
+
     public void congratulate() { congratulatedYear = CalendarRules.today().getYear(); }
 
     public void undoCongratulations() { congratulatedYear = null; }
 
-    public LocalDate nextContact(int months) { return lastContact.plusMonths(months); }
+    public LocalDate nextContact(int months) { return returnDate != null ? returnDate : lastContact.plusMonths(months); }
+
+    public abstract ContactKey key();
 
     /** The date rules of a form, without changing anything. */
     static void validate(ContactData data) {
@@ -88,6 +116,11 @@ public abstract class Contact {
         if (day.getYear() < 1950) throw new RuleException(field, "Confira o ano informado.");
     }
 
+    private static void requireWithinTwoYears(LocalDate agreedReturn, LocalDate today) {
+        if (agreedReturn != null && agreedReturn.isAfter(today.plusYears(2)))
+            throw new RuleException("returnDate", "Escolha um dia até dois anos à frente.");
+    }
+
     private static String dayMonth(String birthDate) { return birthDate == null ? null : birthDate.substring(0, 5); }
 
     public Long getId() { return id; }
@@ -100,4 +133,5 @@ public abstract class Contact {
     public String getInsurer() { return insurer; }
     public String getPlan() { return plan; }
     public String getNotes() { return notes; }
+    public LocalDate getReturnDate() { return returnDate; }
 }

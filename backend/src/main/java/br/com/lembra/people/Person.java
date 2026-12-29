@@ -2,6 +2,7 @@ package br.com.lembra.people;
 
 import br.com.lembra.common.Texts;
 import br.com.lembra.contacts.Contact;
+import br.com.lembra.contacts.ContactKey;
 import br.com.lembra.contacts.ContactMerge;
 import jakarta.persistence.Entity;
 import org.hibernate.annotations.DynamicUpdate;
@@ -28,6 +29,9 @@ public class Person extends Contact {
         setPlan(d.insurer(), d.plan());
         setNotes(d.notes());
     }
+
+    @Override
+    public ContactKey key() { return ContactKey.person(getId()); }
 
     /** What to save, given that the form changed only part of the record. Clashes are left in "merge". */
     PersonData merge(PersonData sent, ContactMerge merge) {

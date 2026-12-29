@@ -59,7 +59,7 @@ Tests: `cd backend && mvn test` (uses Docker to create a temporary PostgreSQL).
 It is a single backend, split into modules (one package each):
 
 - `auth`: accounts (including their deletion), login, security and the emails with links
-- `contacts`: what people and companies share (`Contact`, its status, list filters and base repository)
+- `contacts`: what people and companies share (`Contact`, its status, list filters and base repository), including "Falei hoje" and the talk notes (`Conversations`)
 - `people` and `companies`: one module, one class and one table for each
 - `reminders`: how many months between reminders
 - `schedule`: merges people and companies into the tasks of the day and month
@@ -71,7 +71,7 @@ Migrations `V1` to `V5` are in Portuguese. Flyway does not allow changing a migr
 
 ### Add a new field (e.g. city, for people)
 
-1. New migration `V9__add_city.sql` (use the next free number): `alter table person add column city varchar(80);`. Never edit a migration that was already used.
+1. New migration `V10__add_city.sql` (use the next free number): `alter table person add column city varchar(80);`. Never edit a migration that was already used.
 2. Add the field to `Person`, `PersonData` and `PersonResponse` (inside `PersonController`). Include it in `Person.merge` too, so that saving a contact open in two places keeps both changes.
 3. Add a line to `frontend/src/contacts.ts`. The list of suggested insurers is also in that file.
 
@@ -88,7 +88,9 @@ Then run `docker compose up -d` again. Each photo is charged to the key's accoun
 
 ## Schedule rules
 
-- Next contact = last contact + interval. Overdue ones stay in today's list until done.
+- Next contact = the agreed return date, if there is one; otherwise last contact + interval. Overdue ones stay in today's list until done.
+- "Falei hoje" sets the last contact to today and ends the agreed return, unless a new one is given. Editing the form never changes the return.
+- A return can be from today up to 2 years ahead. Each contact keeps up to 500 talk notes; their text is sent only when a single day of the schedule is asked, never for the month.
 - When no date is given, the last contact is the plan date (client) or today (lead).
 - The date of birth can be just day and month, for when the year is unknown. With the year, the schedule shows the age.
 - "Dei parabéns" (I congratulated them) counts for the year and does not change the last contact.

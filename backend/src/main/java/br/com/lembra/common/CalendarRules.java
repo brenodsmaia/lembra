@@ -17,9 +17,14 @@ public final class CalendarRules {
         return LocalDate.now(BRASILIA);
     }
 
+    /** The day the next contact shows in the schedule: an overdue one falls on today. */
+    public static LocalDate firstFollowUp(LocalDate next, LocalDate today) {
+        return next.isBefore(today) ? today : next;
+    }
+
     /** Follow-up days between "from" and "to". An overdue one falls on today, and repetitions start there. */
     public static List<LocalDate> followUpsBetween(LocalDate next, int months, LocalDate today, LocalDate from, LocalDate to) {
-        LocalDate start = next.isBefore(today) ? today : next;
+        LocalDate start = firstFollowUp(next, today);
         List<LocalDate> days = new ArrayList<>();
         LocalDate day = start;
         for (int i = 1; !day.isAfter(to); i++) {

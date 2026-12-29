@@ -16,13 +16,15 @@ import Toolbar from '@mui/material/Toolbar';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api, type Broker, type Kind } from './api';
 import { useToast } from './components/Toasts';
 import { LoggedIn } from './components/LoggedIn';
 import { Logo } from './components/Logo';
-import { goBack } from './components/layer';
+import { goBack, useLayer } from './components/layer';
+import { AliveContext, NoteContext, type NoteRequest } from './components/actions';
+import { ConversationDialog } from './components/ConversationDialog';
 import { ContactSheet, type OpenedContact } from './components/ContactSheet';
 import { AccountScreen } from './screens/AccountScreen';
 import { ConfirmEmailScreen } from './screens/ConfirmEmailScreen';
@@ -78,6 +80,16 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
       navigate(-layers);
     });
   };
+  // The note dialog is here because the schedule item that asks for it leaves the screen after "Falei hoje".
+  const note = useLayer<NoteRequest>();
+  const latestNote = useRef(note); // "Anotar" in a message may be tapped after changing screens: an old show() would not work
+  latestNote.current = note;
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const openNote = useCallback((request: NoteRequest) => {
+    if (mounted.current && !latestNote.current.data) latestNote.current.show(request); // never replaces what is being typed
+  }, []);
+  const alive = useCallback(() => mounted.current, []);
   const [items, setItems] = useState<Item[]>([]); // kept here so the list survives switching screens
   const [reminderClosed, setReminderClosed] = useState(false); // until the page is loaded again
   const logout = async () => {
@@ -125,7 +137,7 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
   }, [deletionUnsure, onDeletionStep]);
 
   return (
-    <>
+    <AliveContext value={alive}><NoteContext value={openNote}>
       <AppBar position="sticky" elevation={0}>
         <Toolbar sx={{ gap: 1 }}>
           <Box sx={{ mr: 3, display: 'flex' }}><Logo height={36} /></Box>
@@ -164,6 +176,7 @@ function Shell({ me, onLeave }: { me: Broker; onLeave: (notice: string) => void 
         </BottomNavigation>
       </Paper>
       <ContactSheet opened={sheet} onClose={close} onReopen={openContact} loggedOut={!!me.expired} />
-    </>
+      {note.data && <ConversationDialog request={note.data} onClose={note.hide} alive={alive} />}
+    </NoteContext></AliveContext>
   );
 }

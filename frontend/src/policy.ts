@@ -30,9 +30,9 @@ Para falar sobre privacidade: [PREENCHER: e-mail de contato]. [PREENCHER: nome d
 
 - Pessoas: nome, telefones, data de nascimento, operadora, plano e observação.
 - Empresas: nome fantasia, CNPJ, telefones, nome e data de nascimento do responsável, operadora, plano e observação.
-- Acompanhamento: se já é cliente, data de geração do plano, data do último contato e ano dos últimos parabéns.
+- Acompanhamento: se já é cliente, data de geração do plano, data do último contato, dia de retorno, histórico das conversas (data e o que ficou combinado) e ano dos últimos parabéns.
 
-O Lembra não tem campos para informações de saúde, como doenças, exames ou tratamentos. Não use os outros campos para isso, nem a observação, que é um texto livre.
+O Lembra não tem campos para informações de saúde, como doenças, exames ou tratamentos. Não use os outros campos para isso, nem a observação e as anotações das conversas, que são textos livres.
 
 Planilhas enviadas são lidas na hora. O arquivo não é guardado; ficam só os cadastros que você confirmar.
 
@@ -76,6 +76,7 @@ O servidor não registra cada página que você visita. Ele anota falhas e bloqu
 ## Por quanto tempo guardamos
 
 - **Conta e cadastros:** enquanto a conta existir. Você pode apagar um cadastro a qualquer momento.
+- **Anotações das conversas:** enquanto o cadastro existir. Você pode apagar cada uma separadamente.
 - **Sessão:** termina quando você sai ou 7 dias depois de entrar. O registro dela no servidor é apagado em até 7 dias sem uso.
 - **Cópias de segurança:** uma por dia. As cópias ficam por cerca de 6 semanas: 35 dias e mais 7 até a remoção definitiva. O servidor também mantém as 7 mais recentes.
 
