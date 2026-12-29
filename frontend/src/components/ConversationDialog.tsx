@@ -7,12 +7,12 @@ import DialogTitle from '@mui/material/DialogTitle';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import dayjs from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api';
-import { useActions, type NoteRequest } from './actions';
+import { maybeStored, useActions, type NoteRequest } from './actions';
 import { useFocusError } from './focusError';
+import { isPartialDate, ReturnDateField, returnDateError } from './ReturnDateField';
 import { useToast } from './Toasts';
 
 const MAX = 500;
@@ -41,8 +41,7 @@ export function ConversationDialog({ request, onClose }: Props) {
   const iso = date?.isValid() ? date.format(ISO) : null;
   const changed = !!text.trim() || partial || (date ? iso !== initialDate : initialDate !== null);
 
-  // An incomplete date does not reach "date": the field itself has to be asked.
-  const isPartial = () => { const typed = dateInput.current?.value ?? ''; return /\d/.test(typed) && !/^\d{2}\/\d{2}\/\d{4}$/.test(typed); }; // empty shows as "DD/MM/AAAA"
+  const isPartial = () => isPartialDate(dateInput.current);
 
   // However it was left (button, Escape or the phone's Back), "Falei hoje" stays and its message comes back.
   const cancelled = useRef(() => {});
@@ -63,9 +62,8 @@ export function ConversationDialog({ request, onClose }: Props) {
     const typed = text.trim();
     const wrong: typeof errors = {};
     if (typed.length > MAX) wrong.text = 'Use até 500 caracteres.';
-    if (isPartial() || (date && !date.isValid())) wrong.returnDate = 'Informe dia, mês e ano.';
-    else if (date?.isBefore(dayjs(), 'day')) wrong.returnDate = 'Escolha um dia de hoje em diante.';
-    else if (date?.isAfter(dayjs().add(2, 'year'), 'day')) wrong.returnDate = 'Escolha um dia até dois anos à frente.';
+    const dateError = returnDateError(date, isPartial());
+    if (dateError) wrong.returnDate = dateError;
     setErrors(wrong);
     setFormError('');
     if (Object.keys(wrong).length) return focusError();
@@ -83,8 +81,7 @@ export function ConversationDialog({ request, onClose }: Props) {
         if (Object.keys(fields).length) focusError();
         else setFormError(message);
       } else { // left with the Back button while saving
-        const unsure = !(e instanceof ApiError) || e.status === 0 || e.status >= 500; // the server may have stored it
-        const warning = unsure ? `Não deu para confirmar se a anotação sobre ${shorten(request.name)} foi salva. Confira na ficha.`
+        const warning = maybeStored(e) ? `Não deu para confirmar se a anotação sobre ${shorten(request.name)} foi salva. Confira na ficha.`
           : `A anotação sobre ${shorten(request.name)} não foi salva. ${Object.values(fields)[0] ?? message}`;
         const { previous, offer } = request;
         if (previous && offer) offerNote({ ...request, previous, offer }, warning);
@@ -110,18 +107,9 @@ export function ConversationDialog({ request, onClose }: Props) {
               error={!!errors.text}
               helperText={`${errors.text ?? 'Não escreva informações de saúde.'}${text.trim().length > MAX - 100 ? ` ${text.trim().length} de ${MAX}.` : ''}`}
             />
-            <DatePicker
-              label="Dia do retorno" value={date} minDate={dayjs().startOf('day')} maxDate={dayjs().add(2, 'year')}
-              dayOfWeekFormatter={(d) => d.format('dddd')[0].toUpperCase()}
-              onChange={(d) => { setDate(d); setPartial(isPartial()); setErrors((c) => ({ ...c, returnDate: undefined })); }}
-              slotProps={{
-                field: { clearable: true, onClear: () => { setDate(null); setPartial(false); } },
-                textField: {
-                  fullWidth: true, inputRef: dateInput, helperText: errors.returnDate, ...(errors.returnDate && { error: true }),
-                  onKeyUp: () => { setPartial(isPartial()); },
-                },
-                openPickerButton: { 'aria-label': 'Escolher o dia do retorno' },
-              }}
+            <ReturnDateField
+              label="Dia do retorno" value={date} error={errors.returnDate} inputRef={dateInput} onPartial={setPartial}
+              onChange={(d) => { setDate(d); setErrors((c) => ({ ...c, returnDate: undefined })); }}
             />
             {formError && <Alert severity="error">{formError}</Alert>}
           </Stack>

@@ -1,8 +1,10 @@
-import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { notifyManager } from '@tanstack/react-query';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { AppRoot, createQueryClient } from './AppRoot';
-import { ANA, BENTO, fakeServer, PASSWORD } from './test/fakeServer';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { ANA, BENTO, PASSWORD } from './test/fakeServer';
+import {
+  back, button, click, expireSession, heldTimers, leaveField, logIn, loginDialog, open, otherTabLogsIn, server, settle, type, useFakeApp,
+} from './test/screen';
 import type { Broker } from './api';
 
 // What belongs to one account never shows, nor is sent, once another one takes the same tab.
@@ -10,82 +12,12 @@ import type { Broker } from './api';
 const OFFER = /Cliente Alfa: próximo contato em/;
 const ACCOUNT_DELETED = 'Sua conta e seus cadastros foram excluídos.';
 
-// A slow computer only makes the tests take longer: waiting for the screen has a generous limit.
-configure({ asyncUtilTimeout: 20_000 });
-const realSetTimeout = globalThis.setTimeout;
-/** Time limits of the messages asked for during a test. */
-let heldTimers: number[];
+useFakeApp();
 
-let server: ReturnType<typeof fakeServer>;
-let queryClient: ReturnType<typeof createQueryClient>;
-
-beforeEach(() => {
-  // Messages close by themselves after some seconds. Here that clock never runs, so only the app can remove them.
-  heldTimers = [];
-  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number, ...args: []) => {
-    if (ms === undefined || ms < 3000 || ms > 10_000) return realSetTimeout(run, ms, ...args);
-    heldTimers.push(ms);
-    return 0;
-  }) as typeof setTimeout);
-  server = fakeServer();
-  vi.stubGlobal('fetch', server.fetch);
-  vi.stubGlobal('scrollTo', () => {});
-  Element.prototype.scrollIntoView = () => {}; // jsdom does not scroll
-});
-afterEach(() => {
-  notifyManager.setScheduler((run) => setTimeout(run, 0));
-  cleanup();
-  queryClient.clear();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
-
-function open(address: string) {
-  window.history.replaceState(null, '', address);
-  queryClient = createQueryClient();
-  render(<AppRoot queryClient={queryClient} />);
-}
-
-/** Lets pending answers and saves run, before checking that something did not happen. */
-const settle = () => act(() => new Promise<void>((ok) => { setTimeout(ok, 100); }));
-const click = (element: Element) => act(async () => { fireEvent.click(element); });
-const type = (input: Element, value: string) => act(async () => { fireEvent.change(input, { target: { value } }); });
-const button = async (name: string | RegExp) => click(await screen.findByRole('button', { name }));
-const back = () => act(() => new Promise<void>((ok) => {
-  window.addEventListener('popstate', () => { setTimeout(ok); }, { once: true });
-  window.history.back();
-}));
-
-/** Comes back to the tab, which reloads what is on screen. */
-const returnToTab = () => act(async () => { window.dispatchEvent(new Event('visibilitychange')); });
-const loginDialog = () => screen.queryByLabelText('Entrar de novo');
 /** What the server accepted from a tab showing one account while the session was of another. */
 const accepted = () => server.requests.filter((r) => r.broker !== null && r.broker !== String(r.session) && r.status! < 300 && !r.path.startsWith('/api/auth/'));
 /** Requests that reached the session of the second account. */
 const inBentosSession = () => server.requests.filter((r) => r.session === BENTO.id);
-
-/** Another tab logs in to the second account, and this one finds out on its next request. */
-async function otherTabLogsIn() {
-  server.loginElsewhere(BENTO);
-  await returnToTab();
-  await screen.findByLabelText('Entrar de novo');
-}
-
-/** The session ends on the server, and the app finds out when it reloads what is on screen, as on returning to the tab. */
-async function expireSession() {
-  server.expire();
-  await act(async () => { window.dispatchEvent(new Event('visibilitychange')); });
-  await screen.findByLabelText('Entrar de novo');
-}
-
-async function logIn(broker: Broker) {
-  const login = within(await screen.findByLabelText('Entrar de novo'));
-  await type(login.getByLabelText('E-mail'), broker.email);
-  await type(login.getByLabelText('Senha'), PASSWORD);
-  await click(login.getByRole('button', { name: 'Entrar' }));
-  await waitFor(() => expect(screen.queryByLabelText('Entrar de novo')).toBeNull());
-  await settle();
-}
 
 async function talkToday() {
   await button('Falei hoje com Cliente Alfa');
@@ -106,7 +38,6 @@ async function closeSheet() {
   await back();
   await waitFor(() => expect(screen.queryByLabelText(/^Nome/)).toBeNull());
 }
-const leaveField = (input: HTMLElement) => act(async () => { input.blur(); });
 
 const nothingOfAnaOnScreen = () => expect(document.body.textContent).not.toMatch(/Cliente Alfa|Padaria Inventada|11\.111\.111/);
 
@@ -126,7 +57,7 @@ describe('another account takes the tab', () => {
 
     await expireSession();
     await logIn(ANA);
-    await screen.findByText('Cliente Alfa');
+    await screen.findByText('Tudo em dia. Nada pendente para hoje.');
     expect(screen.queryByText(OFFER)).toBeNull();
   });
 
@@ -415,7 +346,7 @@ describe('another tab logs in to another account', () => {
     open('/pessoas');
     await screen.findByText('Cliente Alfa');
 
-    await otherTabLogsIn();
+    await otherTabLogsIn(BENTO);
     await settle();
 
     const login = within(screen.getByLabelText('Entrar de novo'));
@@ -481,7 +412,7 @@ describe('another tab logs in to another account', () => {
   test('T4: the other account logs in here too: messages and edits of the first one end', async () => {
     open('/');
     await talkToday();
-    await otherTabLogsIn();
+    await otherTabLogsIn(BENTO);
 
     await logIn(BENTO);
     await screen.findByText('Cliente Beta');
@@ -584,10 +515,12 @@ describe('"Sair" confirmed', () => {
 
     await act(async () => { me.release(429); }); // a failure the app does not try again by itself
     await screen.findByRole('button', { name: 'Entrar' });
-    await screen.findByText(/Foram muitas tentativas/);
     await act(async () => { save.release(500); });
     await settle();
 
+    expect(screen.getByText('Você saiu.')).toBeTruthy(); // nothing replaced it
+    expect(screen.queryByText(/Foram muitas tentativas/)).toBeNull();
+    expect(screen.queryByRole('alert')?.textContent).toBe('Você saiu.');
     expect(screen.queryByText(/não foi salva/)).toBeNull();
     nothingOfAnaOnScreen();
 

@@ -3,6 +3,7 @@ import CakeRounded from '@mui/icons-material/CakeRounded';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
+import EventRounded from '@mui/icons-material/EventRounded';
 import PersonRounded from '@mui/icons-material/PersonRounded';
 import TuneRounded from '@mui/icons-material/TuneRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
@@ -174,7 +175,7 @@ function TaskGroup({ title, tasks, today, openContact }: { title?: string; tasks
 }
 
 function TaskItem({ t, today, openContact }: { t: Task; today: string; openContact: OpenHandler }) {
-  const { talkedToday, congratulate } = useActions();
+  const { talkedToday, congratulate, openReturn } = useActions();
   const kind = kindOf(t);
   const color = colorOf(t);
   const isFollowUp = t.type === 'FOLLOW_UP';
@@ -185,12 +186,16 @@ function TaskItem({ t, today, openContact }: { t: Task; today: string; openConta
     await action();
     setSaving(false);
   }
-  const overdue = t.overdueSince && overdueText(t.overdueSince, today);
-  const reason = isFollowUp ? overdue || (t.returnDate ? 'Retorno combinado' : `Último contato em ${formatDate(t.lastContact)}`)
+  const overdue = t.overdueSince && overdueText(t.overdueSince, today, t.returnDate);
+  // Elsewhere it may be a repetition, which does not bring the real return date.
+  const canMove = isFollowUp && (t.date === today || !!t.returnDate);
+  const reason = isFollowUp ? overdue || (t.returnDate ? 'Retorno marcado' : `Último contato em ${formatDate(t.lastContact)}`)
     : `${t.age ? `Faz ${t.age} ${t.age === 1 ? 'ano' : 'anos'}` : 'Aniversário'}${t.date === today ? ' hoje' : ''}`;
   const talkTo = isFollowUp && t.contactPerson ? `Falar com ${t.contactPerson}` : '';
   const detail = talkTo || t.company || planOf(t) || STATUS_LABELS[t.status];
-  const secondaryButton = { variant: 'outlined' as const, loading: saving, sx: { minHeight: 44, px: 2.5, flex: { xs: 1, md: 'none' }, whiteSpace: 'nowrap' } };
+  // On phones the three buttons share one line from 360 px up, each as wide as its text needs; narrower, they wrap.
+  const buttonSx = { minHeight: 44, px: { xs: 1, sm: 2.5 }, flex: { xs: '1 1 auto', md: 'none' }, whiteSpace: 'nowrap' };
+  const secondaryButton = { variant: 'outlined' as const, loading: saving, sx: buttonSx };
   return (
     <Box sx={{ px: 1.5, py: 1, borderTop: 1, borderColor: 'divider', '&:first-of-type': { borderTop: 0 } }}>
       <ButtonBase onClick={() => openContact({ kind, id: t.contactId })} aria-label={`Abrir ficha de ${t.company ?? t.title}. ${isFollowUp ? '' : `${t.title}: `}${reason}. ${detail}`}
@@ -210,10 +215,12 @@ function TaskItem({ t, today, openContact }: { t: Task; today: string; openConta
           display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2,
         }}>{formatDate(t.lastConversation.talkedOn)}: {t.lastConversation.text}</Typography>
       )}
-      <Stack direction="row" sx={{ gap: 1, mt: 1, pl: { md: 6.5 } }}>
+      <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, mt: 1, pl: { md: 6.5 } }}>
         <CallButton appearance="button" phones={t.phones} name={t.company ?? t.title} detail={talkTo} />
         {isFollowUp && <Button {...secondaryButton} startIcon={<CheckRounded />} aria-label={`Falei hoje com ${t.title}`}
           onClick={() => submit(() => talkedToday(kind, t.contactId, t.title))}>Falei hoje</Button>}
+        {canMove && <Button variant="outlined" disabled={saving} sx={buttonSx} startIcon={<EventRounded />} aria-label={`Adiar ${t.title}`}
+          onClick={() => openReturn({ kind, id: t.contactId, name: t.title, returnDate: t.returnDate })}>Adiar</Button>}
         {!isFollowUp && t.date === today && <Button {...secondaryButton} color="secondary" startIcon={<CakeRounded />} aria-label={`Dei parabéns para ${t.title}`}
           onClick={() => submit(() => congratulate(kind, t.contactId, t.title))}>Dei parabéns</Button>}
       </Stack>

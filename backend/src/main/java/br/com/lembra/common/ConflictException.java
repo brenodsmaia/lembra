@@ -2,7 +2,7 @@ package br.com.lembra.common;
 
 import java.util.Map;
 
-/** The record was changed elsewhere in the same fields the form is saving. Becomes a 409 response. */
+/** What is being saved was changed elsewhere. "fields" names the form fields in conflict, if any. Becomes a 409 response. */
 public class ConflictException extends RuntimeException {
     private final transient Map<String, String> fields;
     private final transient Object current;

@@ -158,7 +158,7 @@ type FormProps = CloseProps & { kind: Kind; contact: Contact | null };
 /** A new contact has a create button. An existing one saves by itself when leaving each field. */
 function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, setUnsaved, loggedOut }: FormProps) {
   const config = CONTACT_KINDS[kind];
-  const { reload, talkedToday, openNote } = useActions();
+  const { reload, talkedToday, openNote, openReturn } = useActions();
   const [talking, setTalking] = useState(false); // a second tap would lose what "Desfazer" goes back to
   const showToast = useToast();
   const alive = useContext(AliveContext);
@@ -471,9 +471,14 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
                   await talkedToday(kind, contact.id, nameOf(kind, contact));
                   setTalking(false);
                 }}>Falei hoje</Button>
-              <Typography variant="body2" color={contact.nextContact < today ? 'error' : 'textSecondary'}>
-                {overdueText(contact.nextContact, today) || (contact.returnDate ? `Retorno combinado em ${formatDate(contact.returnDate)}` : `Próximo contato em ${formatDate(contact.nextContact)}`)}
-              </Typography>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="body2" color={contact.nextContact < today ? 'error' : 'textSecondary'}>
+                  {overdueText(contact.nextContact, today, contact.returnDate) || (contact.returnDate ? `Retorno marcado em ${formatDate(contact.returnDate)}` : `Próximo contato em ${formatDate(contact.nextContact)}`)}
+                </Typography>
+                <Button sx={{ minHeight: 44, ml: -1 }} onClick={() => openReturn({ kind, id: contact.id, name: nameOf(kind, contact), returnDate: contact.returnDate })}>
+                  {contact.returnDate ? 'Mudar retorno' : 'Marcar retorno'}
+                </Button>
+              </Box>
             </Stack>
           </>
         )}
@@ -496,7 +501,7 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
           {(Object.keys(STATUS_LABELS) as Status[]).map((s) => <ToggleButton key={s} value={s}>{STATUS_LABELS[s]}</ToggleButton>)}
         </ToggleButtonGroup>
         {v.status === 'CLIENT' && dateField('planDate', 'Data de geração do plano')}
-        {dateField('lastContact', 'Data do último contato', contact?.returnDate ? 'Há um retorno combinado. O próximo contato é no dia dele.' : 'O próximo lembrete é contado a partir desta data.')}
+        {dateField('lastContact', 'Data do último contato', contact?.returnDate ? 'Há um retorno marcado. O próximo contato é no dia dele.' : 'O próximo lembrete é contado a partir desta data.')}
         {contact && <Conversations kind={kind} id={contact.id} onNote={() => openNote({ kind, id: contact.id, name: nameOf(kind, contact), returnDate: contact.returnDate })} />}
         {contact && <Button color="error" sx={{ alignSelf: 'flex-start' }} onClick={() => deleting.show(true)}>Excluir cadastro</Button>}
       </Stack>

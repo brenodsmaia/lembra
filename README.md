@@ -90,6 +90,7 @@ Then run `docker compose up -d` again. Each photo is charged to the key's accoun
 
 - Next contact = the agreed return date, if there is one; otherwise last contact + interval. Overdue ones stay in today's list until done.
 - "Falei hoje" sets the last contact to today and ends the agreed return, unless a new one is given. Editing the form never changes the return.
+- The return can also be moved to another day, or cancelled, without a talk: only the return changes, and the last contact and the notes stay. Without a return, the next contact goes back to last contact + interval, so it may already be overdue. This can be undone, and nothing is saved if the return was changed on another screen.
 - A return can be from today up to 2 years ahead. Each contact keeps up to 500 talk notes; their text is sent only when a single day of the schedule is asked, never for the month.
 - When no date is given, the last contact is the plan date (client) or today (lead).
 - The date of birth can be just day and month, for when the year is unknown. With the year, the schedule shows the age.

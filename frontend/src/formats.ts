@@ -2,10 +2,10 @@ import dayjs from 'dayjs';
 
 export const formatDate = (iso: string) => dayjs(iso).format('DD/MM/YYYY');
 
-/** "Atrasado há 12 dias". Same text in the schedule, the lists and the contact sheet. */
-export function overdueText(nextContact: string, today: string) {
+/** "Atrasado há 12 dias", or "Retorno atrasado há 12 dias". Same text in the schedule, the lists and the contact sheet. */
+export function overdueText(nextContact: string, today: string, returnDate: string | null) {
   const days = dayjs(today).diff(nextContact, 'day');
-  return days > 0 ? `Atrasado há ${days} ${days === 1 ? 'dia' : 'dias'}` : '';
+  return days > 0 ? `${returnDate ? 'Retorno atrasado' : 'Atrasado'} há ${days} ${days === 1 ? 'dia' : 'dias'}` : '';
 }
 
 export function formatPhone(text: string) {
