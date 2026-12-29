@@ -105,6 +105,65 @@ class RobustnessTest {
     }
 
     @Test
+    void simultaneousSavesOfDifferentFieldsAreBothKept() throws Exception {
+        Cookie me = signUp("fichas@teste.local");
+        for (String[] c : contactForms()) {
+            String url = c[0] + "/" + ((Number) JsonPath.read(body(post(c[0]), me, c[1]), "$.id")).longValue();
+            assertThat(saveTogether(me, c[0], url, withChange(c[1], "insurer", "Amil"), withChange(c[1], "notes", "Ligar no RH")))
+                    .containsExactly(200, 200);
+            mvc.perform(get(url).cookie(me)).andExpect(jsonPath("$.insurer").value("Amil")).andExpect(jsonPath("$.notes").value("Ligar no RH"));
+        }
+    }
+
+    /** Without the write lock both would read the old value and the second would silently erase the first. */
+    @Test
+    void simultaneousSavesOfTheSameFieldConflict() throws Exception {
+        Cookie me = signUp("mesmocampo@teste.local");
+        for (String[] c : contactForms()) {
+            String url = c[0] + "/" + ((Number) JsonPath.read(body(post(c[0]), me, c[1]), "$.id")).longValue();
+            assertThat(saveTogether(me, c[0], url, withChange(c[1], "notes", "A"), withChange(c[1], "notes", "B")))
+                    .containsExactlyInAnyOrder(200, 409);
+        }
+    }
+
+    @Test
+    void conflictsStayOutOfTheLogs(CapturedOutput log) throws Exception {
+        Cookie me = signUp("conflitolog@teste.local");
+        for (String[] c : contactForms()) {
+            String url = c[0] + "/" + ((Number) JsonPath.read(body(post(c[0]), me, c[1]), "$.id")).longValue();
+            assertThat(statusCode(put(url), me, withChange(c[1], "notes", "anotacao-salva"))).isEqualTo(200);
+            assertThat(statusCode(put(url), me, withChange(c[1], "notes", "anotacao-digitada"))).isEqualTo(409);
+        }
+        assertThat(log.getAll()).doesNotContain("anotacao-salva").doesNotContain("anotacao-digitada");
+    }
+
+    private static String[][] contactForms() {
+        return new String[][] {{"/api/people", "{'name':'P','phone':'21900000001','status':'LEAD'}"},
+                {"/api/companies", "{'tradeName':'E','cnpj':'11222333000181','status':'LEAD'}"}};
+    }
+
+    /** The form with one more field, sent with the original form as base. */
+    private static String withChange(String form, String field, String value) {
+        return form.replace("}", ",'" + field + "':'" + value + "','base':" + form + "}");
+    }
+
+    /** Holds the record until both saves are waiting for it, so they really run at the same time. */
+    private List<Integer> saveTogether(Cookie me, String kind, String url, String first, String second) throws Exception {
+        String table = kind.endsWith("people") ? "person" : "company";
+        long id = Long.parseLong(url.substring(url.lastIndexOf('/') + 1));
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<Integer>> saves = new ArrayList<>();
+            new TransactionTemplate(transactions).executeWithoutResult(a -> {
+                sql.sql("select id from " + table + " where id = :id for update").param("id", id).query(Long.class).single();
+                for (String json : new String[] {first, second})
+                    saves.add(executor.submit(() -> statusCode(put(url), me, json)));
+                waitForLocks(2);
+            });
+            return List.of(saves.get(0).get(10, TimeUnit.SECONDS), saves.get(1).get(10, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
     void concurrentDeletesReturnNotFound() throws Exception {
         Cookie me = signUp("excluir@teste.local");
         Long id = person(me);
@@ -156,12 +215,14 @@ class RobustnessTest {
         assertThat(statusCode(get("/api/people").param("search", "a\0b"), me, "")).isEqualTo(400);
     }
 
-    private void waitForLock() {
+    private void waitForLock() { waitForLocks(1); }
+
+    private void waitForLocks(int requests) {
         for (int i = 0; i < 200; i++) {
-            if (sql.sql("select count(*) from pg_locks where not granted").query(Integer.class).single() > 0) return;
+            if (sql.sql("select count(*) from pg_locks where not granted").query(Integer.class).single() >= requests) return;
             try { Thread.sleep(25); } catch (InterruptedException e) { throw new IllegalStateException(e); }
         }
-        throw new AssertionError("The second request did not reach the database.");
+        throw new AssertionError("The requests did not reach the database.");
     }
 
     private static <T> List<T> concurrently(int times, Callable<T> action) throws Exception {

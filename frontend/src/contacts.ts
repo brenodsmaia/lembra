@@ -3,6 +3,9 @@ import { formatCnpj, formatPartialDate, formatPhone } from './formats';
 
 type Field = { id: string; label: string; format?: (t: string) => string; required?: boolean; hint?: string; help?: string; phone?: boolean; digitsOnly?: boolean; multiline?: boolean; options?: string[] };
 
+/** What a contact form holds, already formatted as it shows on screen. */
+export type Values = Record<string, string | null>;
+
 const YEAR_HINT = 'Se não souber o ano, deixe só dia e mês.';
 /** Suggestions for the insurer field. Any other value can be typed. */
 const INSURERS = ['Amil', 'Assim Saúde', 'Bradesco Saúde', 'Care Plus', 'Hapvida', 'NotreDame Intermédica', 'Omint', 'Porto Saúde', 'Prevent Senior', 'SulAmérica', 'Unimed'];

@@ -10,8 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import jakarta.mail.Message.RecipientType;
 import jakarta.servlet.http.Cookie;
+import java.lang.reflect.Field;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -36,6 +38,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -43,7 +46,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** Password recovery and email confirmation, with a fake mail server. Each test uses its own address, because the limits are shared. */
+/** Password recovery and email confirmation, with a fake mail server. Each test starts with no attempts counted and uses its own address. */
 @SpringBootTest(properties = {"lembra.mail.host=127.0.0.1", "lembra.mail.from=crm@teste.local", "lembra.mail.require-tls=false",
         "lembra.site-url=https://crm.teste.local/"})
 @AutoConfigureMockMvc
@@ -74,6 +77,12 @@ class EmailLinkTest {
     AccountTokens tokens;
     @Autowired
     Mailer mailer;
+    @Autowired
+    EmailLinkThrottle emailThrottle;
+    @Autowired
+    LoginThrottle loginThrottle;
+    @Autowired
+    SignUpGate signUpGate;
 
     private String address;
 
@@ -85,6 +94,20 @@ class EmailLinkTest {
         Flyway.configure().dataSource(source).target("6").load().migrate();
         JdbcClient.create(source).sql("insert into broker (name, email, password_hash) values ('Antiga', 'antiga@teste.local', ?)")
                 .param(new BCryptPasswordEncoder().encode(OLD)).update();
+    }
+
+    /**
+     * Two keys may share a slot of a counter (see AttemptCounter), and the salt changes on every run. Attempts left by
+     * earlier tests would then, now and then, block an address or email that has not reached any limit.
+     */
+    @BeforeEach
+    void forgetAttempts() throws IllegalAccessException {
+        for (Object limits : new Object[] {emailThrottle, loginThrottle, signUpGate})
+            for (Field field : limits.getClass().getDeclaredFields())
+                if (field.getType() == AttemptCounter.class) {
+                    field.setAccessible(true);
+                    Arrays.fill((int[]) ReflectionTestUtils.getField(field.get(limits), "counts"), 0);
+                }
     }
 
     @BeforeEach
@@ -216,7 +239,7 @@ class EmailLinkTest {
         try {
             ask("presa@teste.local").andExpect(status().isAccepted());
             for (int i = 0; i < 400; i++) {
-                address = "10.11.0." + i / 20;
+                address = "10.11.0." + i / 10; // half the limit, so two addresses sharing a slot still pass
                 ask("inventado" + i + "@teste.local").andExpect(status().isAccepted());
             }
         } finally {

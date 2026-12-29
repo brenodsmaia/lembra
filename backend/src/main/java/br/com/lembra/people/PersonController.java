@@ -1,10 +1,12 @@
 package br.com.lembra.people;
 
 import br.com.lembra.auth.LoggedInBroker;
+import br.com.lembra.common.ConflictException;
 import br.com.lembra.common.PageResult;
 import br.com.lembra.common.Texts;
 import br.com.lembra.contacts.ContactDate;
 import br.com.lembra.contacts.ContactFilter;
+import br.com.lembra.contacts.ContactMerge;
 import br.com.lembra.contacts.Status;
 import br.com.lembra.reminders.ReminderService;
 import jakarta.validation.Valid;
@@ -63,7 +65,12 @@ class PersonController {
 
     @PutMapping("/{id}")
     PersonResponse update(@AuthenticationPrincipal LoggedInBroker me, @PathVariable Long id, @Valid @RequestBody PersonData data) {
-        Person person = people.ofBroker(id, me.id());
+        Person person = people.lockedOfBroker(id, me.id());
+        if (data.base() != null) { // without it (a tab opened before this existed), everything sent is saved
+            var merge = new ContactMerge();
+            data = person.merge(data, merge);
+            if (!merge.conflicts().isEmpty()) throw new ConflictException(merge.conflicts(), toResponse(person, me));
+        }
         person.update(data);
         return toResponse(person, me);
     }

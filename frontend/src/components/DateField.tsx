@@ -8,17 +8,27 @@ type Props = {
   value: string | null; label: string; onChange: (iso: string) => Promise<boolean>;
   description: string; // for screen readers, e.g. "último contato com Ana"
   error?: string; hint?: string;
+  onEditing?: (editing: boolean) => void; // true from entering the field until leaving it, calendar included
 };
 
 /** Date edited in place. Saves when a day is picked, on Enter or when leaving the field. */
-export function DateField({ value, label, description, onChange, error, hint }: Props) {
+export function DateField({ value, label, description, onChange, error, hint, onEditing }: Props) {
   const showToast = useToast();
   const initial = () => (value ? dayjs(value) : null);
   const [date, setDate] = useState<dayjs.Dayjs | null>(initial);
   const [version, setVersion] = useState(0);
   const saving = useRef(''); // Enter followed by leaving the field does not save the same date twice
 
+  const focused = useRef(false);
+  const calendarOpen = useRef(false);
+  const report = () => onEditing?.(focused.current || calendarOpen.current);
+  useEffect(() => () => onEditing?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps
+
   function goBack() {
+    // The field is recreated below, without any blur or close event.
+    focused.current = false;
+    calendarOpen.current = false;
+    report();
     setDate(initial());
     setVersion((n) => n + 1); // restarts the field, otherwise the calendar ignores the same date next time
   }
@@ -43,12 +53,20 @@ export function DateField({ value, label, description, onChange, error, hint }: 
       key={version} label={label || undefined} value={date} disableFuture minDate={dayjs('1950-01-01')}
       dayOfWeekFormatter={(d) => d.format('dddd')[0].toUpperCase()} // D S T Q Q S S; the default "2ª, 3ª" looked like days of the month
       onChange={(d) => setDate(d)}
+      onOpen={() => { calendarOpen.current = true; report(); }}
+      onClose={() => { calendarOpen.current = false; report(); }}
       // Only when the choice is complete: picking the year, or tapping a day before OK on a phone, does not save yet.
       onAccept={(d, context) => { if (context.source === 'view') void save(d); }}
       slotProps={{
         textField: {
           fullWidth: true, helperText: error ?? hint, ...(error && { error: true }),
-          onBlur: (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) void save(date); },
+          onFocus: () => { focused.current = true; report(); },
+          onBlur: (e) => {
+            if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+            void save(date); // first, so the form has the typed date before knowing the edit is over
+            focused.current = false;
+            report();
+          },
           onKeyDown: (e) => { if (e.key === 'Enter') void save(date); },
         },
         openPickerButton: { 'aria-label': `Escolher data: ${description}` },

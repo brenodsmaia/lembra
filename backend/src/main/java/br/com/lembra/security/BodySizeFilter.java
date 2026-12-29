@@ -26,7 +26,10 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class BodySizeFilter extends OncePerRequestFilter {
-    /** The largest form (company) has about 5 KB. */
+    /**
+     * The largest form is a company update, which sends every field twice (as typed and as loaded):
+     * about 6 KB when all are full of accented text, 9 KB at 3 bytes per character (see BodySizeTest).
+     */
     static final int DEFAULT_LIMIT = 16 * 1024;
     /** 2000 rows with every field full take 2.6 MB (see BodySizeTest). */
     static final int IMPORT_LIMIT = 4 * 1024 * 1024;
