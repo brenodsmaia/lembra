@@ -194,6 +194,7 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
   const queue = useRef<Promise<unknown>>(Promise.resolve()); // one save at a time, in order
   const mounted = useRef(true);
   const [done, setDone] = useState(false); // closing for good: nothing else to ask or save
+  const [deleted, setDeleted] = useState(false); // its notes now answer "not found", which is no failure to tell
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
@@ -501,7 +502,7 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
       </Box>
       <Divider />
       <Stack spacing={2.5} sx={{ p: 3, flex: 1, overflowY: 'auto' }}>
-        {contact && <LastNote kind={kind} id={contact.id} />}
+        {contact && <LastNote kind={kind} id={contact.id} deleted={deleted} />}
         {config.fields.map((c, i) => (
           <TextInput
             key={c.id} options={c.options} label={c.label} required={c.required} autoFocus={i === 0 && !contact} placeholder={c.hint}
@@ -519,7 +520,7 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
         </ToggleButtonGroup>
         {v.status === 'CLIENT' && dateField('planDate', 'Data de geração do plano')}
         {dateField('lastContact', 'Data do último contato', contact?.returnDate ? 'Há um retorno marcado. O próximo contato é no dia dele.' : 'O próximo lembrete é contado a partir desta data.')}
-        {contact && <Conversations kind={kind} id={contact.id} onNote={() => openNote({ kind, id: contact.id, name: nameOf(kind, contact), returnDate: contact.returnDate })} />}
+        {contact && <Conversations kind={kind} id={contact.id} deleted={deleted} onNote={() => openNote({ kind, id: contact.id, name: nameOf(kind, contact), returnDate: contact.returnDate })} />}
         {contact && <Button color="error" sx={{ alignSelf: 'flex-start' }} onClick={() => deleting.show(true)}>Excluir cadastro</Button>}
       </Stack>
       <Divider />
@@ -538,7 +539,7 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
           </Stack>
         ) : <Button type="submit" variant="contained" size="large" fullWidth loading={saveState === 'saving'}>Cadastrar</Button>}
       </Box>
-      {deleting.data && contact && <DeleteDialog kind={kind} contacts={[contact]} onClose={deleting.hide} onDeleted={leave} />}
+      {deleting.data && contact && <DeleteDialog kind={kind} contacts={[contact]} onClose={deleting.hide} onDeleted={() => { setDeleted(true); leave(); }} />}
       {confirming && (
         <ConfirmCloseDialog
           {...(contact ? { title: 'Fechar sem salvar?', text: 'A última mudança não foi salva.', confirm: 'Fechar sem salvar' }

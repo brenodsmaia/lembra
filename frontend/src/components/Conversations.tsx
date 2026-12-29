@@ -22,7 +22,7 @@ import { useToast } from './Toasts';
 import { useConversations } from './useConversations';
 
 /** "Conversas" in the contact sheet: the notes, newest first. */
-export function Conversations({ kind, id, onNote }: { kind: Kind; id: number; onNote: () => void }) {
+export function Conversations({ kind, id, deleted, onNote }: { kind: Kind; id: number; deleted: boolean; onNote: () => void }) {
   const { data, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useConversations(kind, id);
   const deleting = useLayer<Conversation>();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -44,7 +44,7 @@ export function Conversations({ kind, id, onNote }: { kind: Kind; id: number; on
         <Typography ref={heading} id="conversations-title" variant="h6" component="h3" tabIndex={-1} sx={{ outline: 'none' }}>Conversas</Typography>
         <Button variant="outlined" startIcon={<EditNoteRounded />} onClick={onNote} sx={{ minHeight: 44, px: 2 }}>Anotar conversa</Button>
       </Stack>
-      {error && <LoadError error={error} retry={refetch} />}
+      {error && !deleted && <LoadError error={error} retry={refetch} />}
       {!data && !error && <CircularProgress size={24} aria-label="Carregando conversas" />}
       {data && !items.length && <Typography color="textSecondary">Nenhuma conversa anotada ainda.</Typography>}
       <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none' }}>

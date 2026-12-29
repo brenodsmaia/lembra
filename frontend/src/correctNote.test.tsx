@@ -1,12 +1,12 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { formatDate } from './formats';
 import { ANA, BENTO, day } from './test/fakeServer';
 import {
-  back, click, expireSession, leaveField, logIn, open, queryClient, returnToTab, server, settle, type, useFakeApp,
+  back, button, click, expireSession, leaveField, logIn, open, queryClient, returnToTab, server, settle, type, useFakeApp,
 } from './test/screen';
 
-// Correcting the text of a saved note.
+// Correcting the text of a saved note, and no notes warning while a deleted contact's sheet closes.
 
 useFakeApp();
 
@@ -430,5 +430,40 @@ describe('C9: the session and the account', () => {
     await act(async () => { held.release(500); });
     await settle();
     expect(document.body.textContent).not.toContain('anotação');
+  });
+});
+
+// Item 2: deleting a contact.
+describe('C10: deleting the contact', () => {
+  const WARNINGS = /não carregou|Cadastro não encontrado|Carregando a última anotação/;
+
+  test.each([
+    ['with notes', 'people', 11, 'Cliente Alfa', true],
+    ['without notes', 'people', 11, 'Cliente Alfa', false],
+    ['of a company', 'companies', 31, 'Padaria Inventada', true],
+  ])('%s: no warning while the sheet closes', async (_, kind, id, name, hasNote) => {
+    if (hasNote) server.addNote(id, day(-2), NEW);
+    open(kind === 'people' ? '/pessoas' : '/empresas');
+    await click(await screen.findByText(name));
+    await screen.findByRole('button', { name: 'Excluir cadastro' });
+    await settle();
+    await button('Excluir cadastro');
+    const confirm = within(await screen.findByRole('dialog', { name: new RegExp(`^Excluir ${name}`) }));
+    // The sheet cannot leave, so what it shows meanwhile is checked without racing its animation.
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => {});
+    const notes = server.hold(`GET /api/${kind}/${id}/conversations`);
+    await click(confirm.getByRole('button', { name: 'Excluir' }));
+    await notes.arrived;
+    await act(async () => { notes.release(404); });
+    await settle();
+
+    expect(screen.getByRole('button', { name: 'Excluir cadastro', hidden: true })).toBeTruthy(); // still there
+    expect(queryClient.getQueryState(['conversations', kind, id])?.status).toBe('error');
+    expect(document.body.textContent).not.toMatch(WARNINGS);
+    expect(screen.queryByRole('button', { name: 'Tentar de novo', hidden: true })).toBeNull();
+    expect(screen.queryByText('Última anotação') !== null).toBe(hasNote);
+
+    go.mockRestore();
+    window.dispatchEvent(new PopStateEvent('popstate')); // ends the "going back" that never happened
   });
 });
