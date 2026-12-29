@@ -6,10 +6,13 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Collections;
 import java.util.Locale;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -42,9 +45,11 @@ class SecurityConfig {
             "/api/auth/register", "/api/auth/options", "/api/auth/password/forgot", "/api/auth/password/reset");
 
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain filterChain(HttpSecurity http, @Value("${server.servlet.session.cookie.max-age}") Duration loginDuration) throws Exception {
         return http
                 .csrf(CsrfConfigurer::spa) // the frontend sends the XSRF-TOKEN cookie back in the X-XSRF-TOKEN header
+                // Filters added before the same one run in this order, and the next two depend on who is logged in
+                .addFilterBefore((req, res, chain) -> endExpiredSession(req, res, chain, loginDuration), CsrfFilter.class)
                 .addFilterBefore(SecurityConfig::requireLoginForFiles, CsrfFilter.class)
                 .addFilterBefore(SecurityConfig::requireTheAccountOnScreen, CsrfFilter.class) // also before a file is read
                 .authorizeHttpRequests(a -> a
@@ -63,6 +68,21 @@ class SecurityConfig {
                 .logout(l -> l.logoutUrl("/api/auth/logout")
                         .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
                 .build();
+    }
+
+    /**
+     * A login lasts a fixed time from the moment of logging in, even when in use. After that the session is deleted and the
+     * request goes on as one without a login, so logging in again and the other open addresses keep working.
+     */
+    private static void endExpiredSession(ServletRequest req, ServletResponse res, FilterChain chain, Duration loginDuration)
+            throws IOException, ServletException {
+        var request = (HttpServletRequest) req;
+        if (API.matches(request) && request.getSession(false) instanceof HttpSession session
+                && System.currentTimeMillis() - session.getCreationTime() >= loginDuration.toMillis()) {
+            session.invalidate();
+            SecurityContextHolder.clearContext();
+        }
+        chain.doFilter(req, res);
     }
 
     /**

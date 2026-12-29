@@ -26,20 +26,24 @@ export function Toasts({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<Toast | null>(null);
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
-  const accountNow = useCallback(() => queryClient.getQueryData<Broker | null>(['me'])?.id, [queryClient]);
+  const meNow = useCallback(() => queryClient.getQueryData<Broker | null>(['me']), [queryClient]);
+  const accountNow = useCallback(() => meNow()?.id, [meNow]);
   // Only listens to what is already known about the account: it never asks the server.
-  const account = useSyncExternalStore(useCallback((changed: () => void) => queryClient.getQueryCache().subscribe(notifyManager.batchCalls(changed)), [queryClient]), accountNow);
+  const me = useSyncExternalStore(useCallback((changed: () => void) => queryClient.getQueryCache().subscribe(notifyManager.batchCalls(changed)), [queryClient]), meNow);
   const showToast = useCallback<ShowToast>((text, undo, note, owner) => {
     if (owner !== undefined && owner !== accountNow()) return;
     setToast({ id: Date.now(), text, owner, undo, note });
     setOpen(true);
   }, [accountNow]);
   // Another account took the tab: the message is removed at once, without the closing animation, and forgotten.
-  if (toast?.owner !== undefined && toast.owner !== account) setToast(null);
+  if (toast?.owner !== undefined && toast.owner !== me?.id) setToast(null);
+  // Expired session: the login is on top, and a message of the account may name a client. It is kept, not drawn:
+  // drawn again after the same account logs in, its time starts over (a message already closed stays closed).
+  const hidden = toast?.owner !== undefined && me?.expired;
   return (
     <ToastContext value={showToast}>
       {children}
-      {toast && (
+      {toast && !hidden && (
         <Snackbar
           key={toast.id} open={open} autoHideDuration={toast.note ? 10_000 : 7000} message={toast.text}
           onClose={(_, reason) => { if (reason !== 'clickaway') setOpen(false); }}
