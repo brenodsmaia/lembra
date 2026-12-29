@@ -12,6 +12,7 @@ export type Contact = {
   planDate: string | null;
   lastContact: string;
   nextContact: string;
+  returnDate: string | null; // day agreed to talk again; it wins over the reminder interval
   [field: string]: string | number | null;
 };
 export type ContactFilter = 'ALL' | 'OVERDUE' | 'CLIENTS' | 'LEADS';
@@ -32,8 +33,15 @@ export type Task = {
   plan: string | null;
   age: number | null;
   phones: Phone[];
+  returnDate: string | null;
+  lastConversation: { talkedOn: string; text: string } | null; // only when asking for a single day
 };
 export type Schedule = { today: string; noContacts: boolean; tasks: Task[] };
+
+export type Conversation = { id: number; talkedOn: string; text: string };
+/** What "Desfazer" gives back. */
+export type Previous = { lastContact: string; returnDate: string | null };
+export type Logged = { contact: Contact; conversation: Conversation | null; previous: Previous };
 
 /** A contact under review in the import. Dates are dd/mm/yyyy. */
 export type ImportRow = {
@@ -136,7 +144,14 @@ export const api = {
   save: (kind: Kind, id: number | null, data: Record<string, unknown>, base?: Record<string, unknown>) =>
     id ? request<Contact>('PUT', `/api/${kind}/${id}`, { ...data, base }) : request<Contact>('POST', `/api/${kind}`, data),
   remove: (kind: Kind, id: number) => request<void>('DELETE', `/api/${kind}/${id}`),
-  logContact: (kind: Kind, id: number, date: string) => request<Contact>('PUT', `/api/${kind}/${id}/last-contact`, { date }),
+  // Records that the broker talked today. Without "returnDate" the return date is cleared.
+  logConversation: (kind: Kind, id: number, data: { text?: string | null; returnDate?: string | null }) =>
+    request<Logged>('POST', `/api/${kind}/${id}/conversations`, data),
+  undoConversation: (kind: Kind, id: number, data: Previous & { conversationId: number | null }) =>
+    request<Contact>('POST', `/api/${kind}/${id}/conversations/undo`, data),
+  conversations: (kind: Kind, id: number, page: number) =>
+    request<{ items: Conversation[]; total: number }>('GET', `/api/${kind}/${id}/conversations?page=${page}`),
+  removeConversation: (kind: Kind, id: number, conversationId: number) => request<void>('DELETE', `/api/${kind}/${id}/conversations/${conversationId}`),
   congratulate: (kind: Kind, id: number) => request<void>('PUT', `/api/${kind}/${id}/congratulations`),
   undoCongratulations: (kind: Kind, id: number) => request<void>('DELETE', `/api/${kind}/${id}/congratulations`),
 

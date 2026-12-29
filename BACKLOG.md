@@ -5,7 +5,7 @@ What is left to do, from highest to lowest priority in each block. When an item 
 ## Before opening to other brokers
 
 - [ ] Create the AWS account and put Lembra online, following [docs/deploy-aws.md](docs/deploy-aws.md), including the first restore test there
-- [ ] Choose an email service and turn on password recovery and email confirmation, following [docs/deploy-aws.md](docs/deploy-aws.md#email-optional). Then name the service in the privacy policy, with its country and how long it keeps the sending records
+- [ ] Choose an email service and turn on password recovery and email confirmation, following [docs/deploy-aws.md](docs/deploy-aws.md#email-optional). Then name the service in the privacy policy, with its country and how long it keeps the sending records. In the same change, improve the message shown when there are many new password requests (low priority)
 - [ ] LGPD (Brazilian data protection law): fill in every `[PREENCHER: ...]` of the privacy policy (`frontend/src/policy.ts`) and have a lawyer review it
 - [ ] Ask the lawyer whether access records must be kept for 6 months (Marco Civil da Internet, art. 15). Lembra does not keep them today
 - [ ] Ask the lawyer whether being the client of a health insurer is sensitive data, and whether Lembra needs a contract with each broker
@@ -15,10 +15,11 @@ What is left to do, from highest to lowest priority in each block. When an item 
 
 ## Known problems
 
+- [ ] The screens have no automated tests. Do this next: start with the contact sheet (saving by itself, conflicts, undo), the part most likely to break
 - [ ] The phone's Back button closes the whole sheet or dialog, not just the calendar, option list or suggestions open in it, and does not leave "Selecionar" (select) mode
+- [ ] With the contact sheet open, the keyboard cannot reach the buttons of the quick message ("Anotar", "Desfazer"), because the sheet keeps the focus. "Anotar conversa" in the sheet can be reached; "Desfazer" has no other way
 - [ ] Late at night, in time zones behind Brasília (Manaus, Acre), today's schedule may appear empty
 - [ ] Online, one attacker holding about 1500 slow connections still blocks the site while the attack lasts (it comes back by itself). A limit of connections per address needs a firewall or a service such as Cloudflare in front
-- [ ] The screens have no automated tests
 - [ ] Quick entry froze once in a phone-size test after discarding a list; the cause is unknown and it did not happen again
 - [ ] Names starting with an accent ("Ângela") are listed after the letter Z
 - [ ] Signing up with an empty password shows one of two messages at random
@@ -31,14 +32,14 @@ What is left to do, from highest to lowest priority in each block. When an item 
 
 Proposed by an agent playing the role of a broker. They are hypotheses, to be confirmed with real brokers. Details, acceptance criteria and sources in [docs/requirements.md](docs/requirements.md).
 
-- [ ] 1. Note of what was agreed and return date, when tapping "Falei hoje" (I talked today) (small)
+- [ ] After item 1 (done): edit a talk note; change or cancel a return without recording a talk; write a note while creating a contact; a "Com retorno" (with a return) filter in the lists (small)
 - [ ] 2. Coverage period, monthly fee and renewal reminder (medium; insurer and plan already done)
 - [ ] 3. Sales stages and pending items (medium)
 - [ ] 4. People covered by the plan, age band changes and newborn deadline (medium)
 - [ ] 5. Commissions receivable (medium)
 - [ ] WhatsApp button with a ready-made message (small)
 - [ ] Export my clients to a spreadsheet
-- [ ] When the same contact was changed in two places: join both notes instead of choosing one, choose field by field, and leave more room for the form on phones (small; after item 1)
+- [ ] When the same contact was changed in two places: join both notes instead of choosing one, choose field by field, and leave more room for the form on phones (small)
 - [ ] Client source and referral
 - [ ] After-sales requests, with protocol number
 - [ ] Portability guide
@@ -54,6 +55,7 @@ Proposed by an agent playing the role of a broker. They are hypotheses, to be co
 
 ## Done
 
+- [x] After "Falei hoje" (I talked today), an optional note of what was agreed and a return date, shown in the schedule on that day, with the history of talks in the contact sheet
 - [x] The same contact open in two places: saving keeps the changes of both, and asks which value stays when both changed the same field
 - [x] Notes ("Observação") for each person and company
 - [x] Password recovery and email confirmation, off until an email service is set up

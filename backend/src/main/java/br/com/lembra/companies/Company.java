@@ -2,6 +2,7 @@ package br.com.lembra.companies;
 
 import br.com.lembra.common.Texts;
 import br.com.lembra.contacts.Contact;
+import br.com.lembra.contacts.ContactKey;
 import br.com.lembra.contacts.ContactMerge;
 import jakarta.persistence.Entity;
 import org.hibernate.annotations.DynamicUpdate;
@@ -34,6 +35,9 @@ public class Company extends Contact {
         setPlan(d.insurer(), d.plan());
         setNotes(d.notes());
     }
+
+    @Override
+    public ContactKey key() { return ContactKey.company(getId()); }
 
     /** What to save, given that the form changed only part of the record. Clashes are left in "merge". */
     CompanyData merge(CompanyData sent, ContactMerge merge) {

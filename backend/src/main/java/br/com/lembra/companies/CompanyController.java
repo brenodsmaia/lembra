@@ -7,6 +7,7 @@ import br.com.lembra.common.Texts;
 import br.com.lembra.contacts.ContactDate;
 import br.com.lembra.contacts.ContactFilter;
 import br.com.lembra.contacts.ContactMerge;
+import br.com.lembra.contacts.Conversations;
 import br.com.lembra.contacts.Status;
 import br.com.lembra.reminders.ReminderService;
 import jakarta.validation.Valid;
@@ -31,14 +32,16 @@ import org.springframework.web.bind.annotation.RestController;
 class CompanyController {
     record CompanyResponse(Long id, String tradeName, String cnpj, String decisionMakerPhone, String hrPhone,
                            String contactPhone, String contactPerson, String birthDate, Status status,
-                           LocalDate planDate, LocalDate lastContact, LocalDate nextContact, String insurer, String plan, String notes) {}
+                           LocalDate planDate, LocalDate lastContact, LocalDate nextContact, String insurer, String plan, String notes, LocalDate returnDate) {}
 
     private final CompanyRepository companies;
     private final ReminderService reminders;
+    private final Conversations conversations;
 
-    CompanyController(CompanyRepository companies, ReminderService reminders) {
+    CompanyController(CompanyRepository companies, ReminderService reminders, Conversations conversations) {
         this.companies = companies;
         this.reminders = reminders;
+        this.conversations = conversations;
     }
 
     @GetMapping
@@ -48,7 +51,7 @@ class CompanyController {
                                      @RequestParam(defaultValue = "0") int page) {
         int months = reminders.ofBroker(me.id()).companyMonths();
         var result = companies.search(me.id(), search, search.matches(".*\\d.*") ? Texts.cnpj(search) : "", Texts.searchDigits(search), filter.statuses(), filter.lastContactBefore(months),
-                PageResult.request(page));
+                filter.returnBefore(), PageResult.request(page));
         return PageResult.from(result, c -> toResponse(c, months));
     }
 
@@ -78,9 +81,36 @@ class CompanyController {
 
     @PutMapping("/{id}/last-contact")
     CompanyResponse logContact(@AuthenticationPrincipal LoggedInBroker me, @PathVariable Long id, @Valid @RequestBody ContactDate request) {
-        Company company = companies.ofBroker(id, me.id());
-        company.logContact(request.date());
+        Company company = companies.lockedOfBroker(id, me.id());
+        company.replaceLastContact(request.date());
         return toResponse(company, me);
+    }
+
+    @PostMapping("/{id}/conversations")
+    Conversations.Logged<CompanyResponse> talk(@AuthenticationPrincipal LoggedInBroker me, @PathVariable Long id,
+            @Valid @RequestBody Conversations.Request request) {
+        return conversations.log(companies.lockedOfBroker(id, me.id()), request, c -> toResponse(c, me));
+    }
+
+    @PostMapping("/{id}/conversations/undo")
+    CompanyResponse undoTalk(@AuthenticationPrincipal LoggedInBroker me, @PathVariable Long id,
+            @Valid @RequestBody Conversations.Undo request) {
+        Company company = companies.lockedOfBroker(id, me.id());
+        conversations.undo(company, request);
+        return toResponse(company, me);
+    }
+
+    @GetMapping("/{id}/conversations")
+    @Transactional(readOnly = true)
+    PageResult<Conversations.Item> talks(@AuthenticationPrincipal LoggedInBroker me, @PathVariable Long id,
+            @RequestParam(defaultValue = "0") int page) {
+        return conversations.page(companies.ofBroker(id, me.id()), page);
+    }
+
+    @DeleteMapping("/{id}/conversations/{conversationId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteTalk(@AuthenticationPrincipal LoggedInBroker me, @PathVariable Long id, @PathVariable Long conversationId) {
+        conversations.delete(companies.ofBroker(id, me.id()), conversationId);
     }
 
     @PutMapping("/{id}/congratulations")
@@ -108,6 +138,6 @@ class CompanyController {
     private static CompanyResponse toResponse(Company c, int months) {
         return new CompanyResponse(c.getId(), c.getTradeName(), c.getCnpj(), c.getDecisionMakerPhone(), c.getHrPhone(),
                 c.getContactPhone(), c.getContactPerson(), c.getBirthDate(),
-                c.getStatus(), c.getPlanDate(), c.getLastContact(), c.nextContact(months), c.getInsurer(), c.getPlan(), c.getNotes());
+                c.getStatus(), c.getPlanDate(), c.getLastContact(), c.nextContact(months), c.getInsurer(), c.getPlan(), c.getNotes(), c.getReturnDate());
     }
 }

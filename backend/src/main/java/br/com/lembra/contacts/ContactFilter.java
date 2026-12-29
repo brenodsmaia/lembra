@@ -16,7 +16,12 @@ public enum ContactFilter {
         };
     }
 
-    /** Only contacts last contacted before this day are listed. */
+    /** Contacts with an agreed return are listed only if it is before this day. */
+    public LocalDate returnBefore() {
+        return this == OVERDUE ? CalendarRules.today() : LocalDate.of(9999, 12, 31);
+    }
+
+    /** Contacts without an agreed return are listed only if last contacted before this day. */
     public LocalDate lastContactBefore(int months) {
         return this == OVERDUE ? CalendarRules.overdueCutoff(months, CalendarRules.today()) : LocalDate.of(9999, 12, 31);
     }

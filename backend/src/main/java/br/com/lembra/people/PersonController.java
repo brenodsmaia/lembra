@@ -7,6 +7,7 @@ import br.com.lembra.common.Texts;
 import br.com.lembra.contacts.ContactDate;
 import br.com.lembra.contacts.ContactFilter;
 import br.com.lembra.contacts.ContactMerge;
+import br.com.lembra.contacts.Conversations;
 import br.com.lembra.contacts.Status;
 import br.com.lembra.reminders.ReminderService;
 import jakarta.validation.Valid;
@@ -30,14 +31,16 @@ import org.springframework.web.bind.annotation.RestController;
 @Transactional
 class PersonController {
     record PersonResponse(Long id, String name, String phone, String phone2, String birthDate, Status status,
-                          LocalDate planDate, LocalDate lastContact, LocalDate nextContact, String insurer, String plan, String notes) {}
+                          LocalDate planDate, LocalDate lastContact, LocalDate nextContact, String insurer, String plan, String notes, LocalDate returnDate) {}
 
     private final PersonRepository people;
     private final ReminderService reminders;
+    private final Conversations conversations;
 
-    PersonController(PersonRepository people, ReminderService reminders) {
+    PersonController(PersonRepository people, ReminderService reminders, Conversations conversations) {
         this.people = people;
         this.reminders = reminders;
+        this.conversations = conversations;
     }
 
     @GetMapping
@@ -47,7 +50,7 @@ class PersonController {
                                     @RequestParam(defaultValue = "0") int page) {
         int months = reminders.ofBroker(me.id()).personMonths();
         var result = people.search(me.id(), search, Texts.searchDigits(search), filter.statuses(), filter.lastContactBefore(months),
-                PageResult.request(page));
+                filter.returnBefore(), PageResult.request(page));
         return PageResult.from(result, p -> toResponse(p, months));
     }
 
@@ -77,9 +80,36 @@ class PersonController {
 
     @PutMapping("/{id}/last-contact")
     PersonResponse logContact(@AuthenticationPrincipal LoggedInBroker me, @PathVariable Long id, @Valid @RequestBody ContactDate request) {
-        Person person = people.ofBroker(id, me.id());
-        person.logContact(request.date());
+        Person person = people.lockedOfBroker(id, me.id());
+        person.replaceLastContact(request.date());
         return toResponse(person, me);
+    }
+
+    @PostMapping("/{id}/conversations")
+    Conversations.Logged<PersonResponse> talk(@AuthenticationPrincipal LoggedInBroker me, @PathVariable Long id,
+            @Valid @RequestBody Conversations.Request request) {
+        return conversations.log(people.lockedOfBroker(id, me.id()), request, p -> toResponse(p, me));
+    }
+
+    @PostMapping("/{id}/conversations/undo")
+    PersonResponse undoTalk(@AuthenticationPrincipal LoggedInBroker me, @PathVariable Long id,
+            @Valid @RequestBody Conversations.Undo request) {
+        Person person = people.lockedOfBroker(id, me.id());
+        conversations.undo(person, request);
+        return toResponse(person, me);
+    }
+
+    @GetMapping("/{id}/conversations")
+    @Transactional(readOnly = true)
+    PageResult<Conversations.Item> talks(@AuthenticationPrincipal LoggedInBroker me, @PathVariable Long id,
+            @RequestParam(defaultValue = "0") int page) {
+        return conversations.page(people.ofBroker(id, me.id()), page);
+    }
+
+    @DeleteMapping("/{id}/conversations/{conversationId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteTalk(@AuthenticationPrincipal LoggedInBroker me, @PathVariable Long id, @PathVariable Long conversationId) {
+        conversations.delete(people.ofBroker(id, me.id()), conversationId);
     }
 
     @PutMapping("/{id}/congratulations")
@@ -106,6 +136,6 @@ class PersonController {
 
     private static PersonResponse toResponse(Person p, int months) {
         return new PersonResponse(p.getId(), p.getName(), p.getPhone(), p.getPhone2(), p.getBirthDate(),
-                p.getStatus(), p.getPlanDate(), p.getLastContact(), p.nextContact(months), p.getInsurer(), p.getPlan(), p.getNotes());
+                p.getStatus(), p.getPlanDate(), p.getLastContact(), p.nextContact(months), p.getInsurer(), p.getPlan(), p.getNotes(), p.getReturnDate());
     }
 }

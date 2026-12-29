@@ -174,7 +174,7 @@ function TaskGroup({ title, tasks, today, openContact }: { title?: string; tasks
 }
 
 function TaskItem({ t, today, openContact }: { t: Task; today: string; openContact: OpenHandler }) {
-  const { changeLastContact, congratulate } = useActions();
+  const { talkedToday, congratulate } = useActions();
   const kind = kindOf(t);
   const color = colorOf(t);
   const isFollowUp = t.type === 'FOLLOW_UP';
@@ -186,7 +186,7 @@ function TaskItem({ t, today, openContact }: { t: Task; today: string; openConta
     setSaving(false);
   }
   const overdue = t.overdueSince && overdueText(t.overdueSince, today);
-  const reason = isFollowUp ? overdue || `Último contato em ${formatDate(t.lastContact)}`
+  const reason = isFollowUp ? overdue || (t.returnDate ? 'Retorno combinado' : `Último contato em ${formatDate(t.lastContact)}`)
     : `${t.age ? `Faz ${t.age} ${t.age === 1 ? 'ano' : 'anos'}` : 'Aniversário'}${t.date === today ? ' hoje' : ''}`;
   const talkTo = isFollowUp && t.contactPerson ? `Falar com ${t.contactPerson}` : '';
   const detail = talkTo || t.company || planOf(t) || STATUS_LABELS[t.status];
@@ -203,10 +203,17 @@ function TaskItem({ t, today, openContact }: { t: Task; today: string; openConta
         </Box>
         <ChevronRightRounded color="action" />
       </ButtonBase>
+      {/* Outside the button: its label would hide this from screen readers. */}
+      {t.lastConversation && (
+        <Typography variant="body2" sx={{
+          mt: 0.5, pl: 6.5, overflowWrap: 'anywhere', overflow: 'hidden',
+          display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2,
+        }}>{formatDate(t.lastConversation.talkedOn)}: {t.lastConversation.text}</Typography>
+      )}
       <Stack direction="row" sx={{ gap: 1, mt: 1, pl: { md: 6.5 } }}>
         <CallButton appearance="button" phones={t.phones} name={t.company ?? t.title} detail={talkTo} />
         {isFollowUp && <Button {...secondaryButton} startIcon={<CheckRounded />} aria-label={`Falei hoje com ${t.title}`}
-          onClick={() => submit(() => changeLastContact(kind, t.contactId, t.title, t.lastContact, today))}>Falei hoje</Button>}
+          onClick={() => submit(() => talkedToday(kind, t.contactId, t.title))}>Falei hoje</Button>}
         {!isFollowUp && t.date === today && <Button {...secondaryButton} color="secondary" startIcon={<CakeRounded />} aria-label={`Dei parabéns para ${t.title}`}
           onClick={() => submit(() => congratulate(kind, t.contactId, t.title))}>Dei parabéns</Button>}
       </Stack>

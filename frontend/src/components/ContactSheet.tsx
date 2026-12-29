@@ -19,7 +19,8 @@ import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, type Contact, type Status, type Kind } from '../api';
 import { CONTACT_KINDS, nameOf, planOf, STATUS_LABELS, type Values } from '../contacts';
 import { overdueText, formatDate, formatPhone } from '../formats';
-import { useActions } from './actions';
+import { useActions, watchSheet, type OpenSheet } from './actions';
+import { Conversations } from './Conversations';
 import { useToast } from './Toasts';
 import { DateField } from './DateField';
 import { TextInput } from './TextInput';
@@ -157,7 +158,8 @@ type FormProps = CloseProps & { kind: Kind; contact: Contact | null };
 /** A new contact has a create button. An existing one saves by itself when leaving each field. */
 function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, setUnsaved, loggedOut }: FormProps) {
   const config = CONTACT_KINDS[kind];
-  const { reload } = useActions();
+  const { reload, talkedToday, openNote } = useActions();
+  const [talking, setTalking] = useState(false); // a second tap would lose what "Desfazer" goes back to
   const showToast = useToast();
   const [initial, setInitial] = useState(() => toValues(kind, contact)); // where "Desfazer mudanças" goes back to
   const [v, setV] = useState(initial);
@@ -318,6 +320,11 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
       if (editing.current.has(dateField) || !held.current.has(field)) return;
       if (!sameAt(latest.current, baseFor(latest.current), keys)) return;
       held.current.delete(field);
+      // It came from somewhere else, so "Desfazer mudanças" must not bring the old value back.
+      if (!sameAt(stored.current, base.current, keys)) {
+        const arrived = pick(stored.current, keys);
+        setInitial((i) => ({ ...i, ...arrived }));
+      }
       base.current = { ...base.current, ...pick(stored.current, keys) };
       update(shownFrom(stored.current, field));
     });
@@ -385,6 +392,33 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
     return () => { mounted.current = false; onLeave.current(); };
   }, []);
 
+  /**
+   * "Falei hoje", the note dialog and their "Desfazer" change the last contact outside this form.
+   * The save with "force" brings it here the same way as a change made on another screen.
+   */
+  const follow = useRef<OpenSheet>(null);
+  follow.current = {
+    hold: async () => {
+      await save();
+      const typed = latest.current.lastContact;
+      return () => {
+        queue.current = queue.current.then(() => {
+          // A date that could not be saved is now replaced by today: sent later, it would look like a conflict.
+          if (latest.current.lastContact !== typed || pending.current?.fields.includes('lastContact')) return;
+          delete unsure.current.lastContact;
+          if (typed !== base.current.lastContact) update({ lastContact: base.current.lastContact });
+        });
+      };
+    },
+    refresh: () => save(true),
+    check: () => void api.get(kind, contact!.id).then((c) => { if (c.lastContact !== stored.current.lastContact) void save(true); }).catch(() => {}),
+  };
+  useEffect(() => {
+    if (!contact) return;
+    return watchSheet(kind, contact.id, { hold: () => follow.current!.hold(), refresh: () => follow.current!.refresh(), check: () => follow.current!.check() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const phones = contact ? config.fields.filter((c) => c.phone && contact[c.id]) : [];
   const dateField = (field: 'planDate' | 'lastContact', label: string, hint?: string) => (
     <DateField
@@ -423,9 +457,16 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
               ))}
             </Stack>
             <Stack direction="row" sx={{ alignItems: 'center', gap: 2, mt: 2 }}>
-              <Button variant="contained" startIcon={<CheckRounded />} disabled={v.lastContact === today}
-                onClick={() => { update({ lastContact: today }); void save(); }}>Falei hoje</Button>
-              <Typography variant="body2" color={contact.nextContact < today ? 'error' : 'textSecondary'}>{overdueText(contact.nextContact, today) || `Próximo contato em ${formatDate(contact.nextContact)}`}</Typography>
+              <Button variant="contained" startIcon={<CheckRounded />} loading={talking} sx={{ minHeight: 44, flexShrink: 0 }}
+                disabled={contact.lastContact === today && !(contact.returnDate && contact.returnDate <= today)}
+                onClick={async () => {
+                  setTalking(true);
+                  await talkedToday(kind, contact.id, nameOf(kind, contact));
+                  setTalking(false);
+                }}>Falei hoje</Button>
+              <Typography variant="body2" color={contact.nextContact < today ? 'error' : 'textSecondary'}>
+                {overdueText(contact.nextContact, today) || (contact.returnDate ? `Retorno combinado em ${formatDate(contact.returnDate)}` : `Próximo contato em ${formatDate(contact.nextContact)}`)}
+              </Typography>
             </Stack>
           </>
         )}
@@ -448,7 +489,8 @@ function ContactForm({ kind, contact, onClose, requestClose, left, onReopen, set
           {(Object.keys(STATUS_LABELS) as Status[]).map((s) => <ToggleButton key={s} value={s}>{STATUS_LABELS[s]}</ToggleButton>)}
         </ToggleButtonGroup>
         {v.status === 'CLIENT' && dateField('planDate', 'Data de geração do plano')}
-        {dateField('lastContact', 'Data do último contato', 'O próximo lembrete é contado a partir desta data.')}
+        {dateField('lastContact', 'Data do último contato', contact?.returnDate ? 'Há um retorno combinado. O próximo contato é no dia dele.' : 'O próximo lembrete é contado a partir desta data.')}
+        {contact && <Conversations kind={kind} id={contact.id} onNote={() => openNote({ kind, id: contact.id, name: nameOf(kind, contact), returnDate: contact.returnDate })} />}
         {contact && <Button color="error" sx={{ alignSelf: 'flex-start' }} onClick={() => deleting.show(true)}>Excluir cadastro</Button>}
       </Stack>
       <Divider />
