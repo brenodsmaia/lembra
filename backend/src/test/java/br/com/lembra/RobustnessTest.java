@@ -215,6 +215,61 @@ class RobustnessTest {
         assertThat(statusCode(get("/api/people").param("search", "a\0b"), me, "")).isEqualTo(400);
     }
 
+    @Test
+    void textOfOnlyControlCharactersCountsAsEmpty() throws Exception {
+        Cookie me = signUp("controle-ficha@teste.local");
+        // The update of a form that sends what it had loaded goes through the merge of both versions
+        for (String[] c : contactForms()) {
+            String url = c[0] + "/" + JsonPath.read(body(post(c[0]), me, c[1]), "$.id"), field = c[0].equals("/api/people") ? "name" : "tradeName";
+            String stored = body(get(url), me, "");
+            for (String text : new String[] {"\\u0000", "\\u0001"}) {
+                // Without and with "base"
+                for (String form : new String[] {c[1].replace("}", ",'" + field + "':'" + text + "'}"), withChange(c[1], field, text)})
+                    mvc.perform(request(put(url), me, form)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.fields." + field).exists());
+            }
+            assertThat(body(get(url), me, "")).isEqualTo(stored);
+            mvc.perform(request(delete(url), me, "{}")).andExpect(status().isNoContent());
+        }
+        for (String text : new String[] {"\\u0000", "\\u0001"}) {
+            String person = "{'name':'Ana','phone':'21900000001','status':'LEAD'}",
+                    company = "{'tradeName':'Empresa','cnpj':'11222333000181','status':'LEAD'}";
+            // Required fields: refused, never saved empty
+            String[][] required = {
+                {"/api/people", person.replace("Ana", text), "name", "Informe o nome."},
+                {"/api/people", person.replace("21900000001", text), "phone", null}, // the message depends on the rule that refuses it
+                {"/api/companies", company.replace("Empresa", text), "tradeName", "Informe o nome fantasia."},
+                {"/api/companies", company.replace("11222333000181", text), "cnpj", null}};
+            for (String[] c : required) {
+                var refused = mvc.perform(request(post(c[0]), me, c[1])).andExpect(status().isBadRequest()).andExpect(jsonPath("$.fields." + c[2]).exists());
+                if (c[3] != null) refused.andExpect(jsonPath("$.fields." + c[2]).value(c[3]));
+            }
+        }
+        assertThat(sql.sql("select count(*) from person p join broker b on b.id = p.broker_id where b.email = 'controle-ficha@teste.local'")
+                .query(Integer.class).single()).isZero();
+        // Optional fields: saved as not informed
+        String optional = "'insurer':'\\u0001','plan':'\\u0000','notes':'\\u0001'";
+        mvc.perform(request(post("/api/people"), me, "{'name':'Ana','phone':'21900000001','status':'LEAD'," + optional + "}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.insurer").isEmpty())
+                .andExpect(jsonPath("$.plan").isEmpty()).andExpect(jsonPath("$.notes").isEmpty());
+        mvc.perform(request(post("/api/companies"), me, "{'tradeName':'Empresa','cnpj':'11222333000181','status':'LEAD','contactPerson':'\\u0001'}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.contactPerson").isEmpty());
+        // An imported name like this is refused
+        mvc.perform(request(post("/api/imports/review"), me, "{'rows':[{'type':'PERSON','name':'\\u0001','phone':'21900000003','status':'LEAD'}]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.reviews[0].errors.name").value("Informe o nome."));
+        // An import date like this is also not informed, as one with only spaces
+        mvc.perform(request(post("/api/imports/review"), me,
+                        "{'rows':[{'type':'PERSON','name':'Bia','phone':'21900000002','status':'LEAD','lastContact':'\\u0001'}]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.reviews[0].errors").isEmpty());
+    }
+
+    @Test
+    void anAccountNameOfOnlyControlCharactersIsRefused() throws Exception {
+        for (String name : new String[] {"\\u0000", "\\u0001", " \\u0001\\u001f \\u0000 "})
+            mvc.perform(request(post("/api/auth/register"), null, "{'name':'" + name + "','email':'sem-nome@teste.local','password':'segredo-123'}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fields.name").value("Informe seu nome."));
+        assertThat(sql.sql("select count(*) from broker where email = 'sem-nome@teste.local'").query(Integer.class).single()).isZero();
+    }
+
     private void waitForLock() { waitForLocks(1); }
 
     private void waitForLocks(int requests) {

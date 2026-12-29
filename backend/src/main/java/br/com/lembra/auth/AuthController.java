@@ -1,12 +1,14 @@
 package br.com.lembra.auth;
 
 import br.com.lembra.common.RuleException;
+import br.com.lembra.common.Texts;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Optional;
@@ -31,7 +33,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/auth")
 class AuthController {
     record SignUpRequest(
-            @NotBlank(message = "Informe seu nome.") @Size(max = 120, message = "Use até 120 caracteres.") String name,
+            @NotBlank(message = "Informe seu nome.") @Pattern(regexp = Texts.LEFT_AFTER_TRIM, message = "Informe seu nome.")
+            @Size(max = 120, message = "Use até 120 caracteres.") String name,
             @NotBlank(message = "Informe seu e-mail.") @Email(message = "E-mail inválido.") @Size(max = 180, message = "Use até 180 caracteres.") String email,
             @NewPassword String password,
             String inviteCode) {}

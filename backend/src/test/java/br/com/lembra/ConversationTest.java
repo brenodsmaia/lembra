@@ -42,7 +42,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** "Falei hoje", the agreed return and the talk notes, for people and companies. */
-@SpringBootTest
+@SpringBootTest(properties = "lembra.sign-up.attempts-per-address=100") // one account or two per test, all from the same address
 @AutoConfigureMockMvc
 @Testcontainers
 @ExtendWith(OutputCaptureExtension.class)
@@ -141,6 +141,22 @@ class ConversationTest {
             send(post(talks), me, "{'text':'  Ligar no RH  '}").andExpect(jsonPath("$.conversation.text").value("Ligar no RH"))
                     .andExpect(jsonPath("$.contact.returnDate").isEmpty());
             send(post(talks), me, talk("ã".repeat(500), null)).andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void aNoteOfOnlyControlCharactersIsNoNote() throws Exception {
+        Cookie me = signUp("controle@teste.local");
+        for (Kind kind : KINDS) {
+            long id = create(me, kind, today.minusDays(9));
+            String talks = kind.url() + "/" + id + "/conversations";
+            for (String text : new String[] {"\\u0001", "\\u0000", " \\u0001\\u001f \\u0000 "}) {
+                send(post(talks), me, "{'text':'" + text + "','returnDate':'" + today.plusDays(3) + "'}").andExpect(status().isOk())
+                        .andExpect(jsonPath("$.conversation").isEmpty())
+                        .andExpect(jsonPath("$.contact.lastContact").value(today.toString()))
+                        .andExpect(jsonPath("$.contact.returnDate").value(today.plusDays(3).toString()));
+                assertThat(notes(kind, id)).isZero();
+            }
         }
     }
 
